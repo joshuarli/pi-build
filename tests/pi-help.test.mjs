@@ -5,7 +5,9 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2]);
-const tmp = mkdtempSync(join(resolve('.work/tmp'), 'pi-help-'));
+const scratch = resolve('.work/tmp');
+mkdirSync(scratch, { recursive: true });
+const tmp = mkdtempSync(join(scratch, 'pi-help-'));
 try {
   const pkg = join(tmp, 'package');
   cpSync(source, pkg, { recursive: true });
