@@ -73,6 +73,7 @@ test-companions:
 	TMPDIR="$(CURDIR)/.work/tmp" $(NODE) --test tests/verify-companions.test.mjs
 
 test-intercom:
+	mkdir -p .work/tmp
 	PYTHON="$(PYTHON)" $(NODE) tools/test-intercom.mjs
 
 lint:
