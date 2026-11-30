@@ -56,6 +56,8 @@ def select(changes: dict[str, str]) -> set[str]:
             selected.update(TESTS)
         elif path.startswith("sources/"):
             selected.update(("archive", "vendor"))
+        elif status == "D":
+            selected.update(TESTS)
         else:
             affected = {module for module, tests in TESTS.items() if path in tests}
             if not affected and not path.endswith(".md"):
