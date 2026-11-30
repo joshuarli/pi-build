@@ -1,5 +1,5 @@
 Prefix: PIB
-Next: 11
+Next: 13
 
 # TODO
 
@@ -27,6 +27,15 @@ Headless does not mean text-only. Preserve docs, examples, licenses, images, ext
 - **Fix with:** none
 - **Effort:** M
 
+### PIB-11 · P2 · Messages to an idle remote coordinator fail: its hub connection drops and the hub does not queue
+
+- **Area:** Intercom
+- **Where:** agent-intercom-claude remote transport; tailnet hub routing
+- **Problem:** After PIB-10 shipped, lisa/main received a message through its hook, but a minute later the hub listed lisa/main as connected=false and a send to it failed with Session not found, while its claude-intercom server (pid 20334 under the Claude process) was still running. lisa likewise could not reply to sentry/crabc-coordinator during a short reconnect window. A coordinator that is enrolled and running but idle cannot be reached, so delivery depends on timing.
+- **Recommendation:** Keep the remote connection open (heartbeat and reconnect) for as long as the server runs, and have the hub queue messages for an enrolled session that is momentarily disconnected, delivering them on reconnect; test a send to a session whose connection dropped.
+- **Fix with:** root-cause
+- **Effort:** M
+
 ### PIB-8 · P3 · Measure build and runtime wait times
 
 - **Area:** Build and runtime performance
@@ -35,6 +44,15 @@ Headless does not mean text-only. Preserve docs, examples, licenses, images, ext
 - **Recommendation:** Define representative build, extraction and packaged startup journeys with correctness checks, capture resource use, and compare repeated baseline and candidate runs on a gated host. Start attribution with process-tree CPU sampling and peak memory measurement.
 - **Fix with:** bench-pyramid
 - **Effort:** L
+
+### PIB-12 · P3 · An old claude-server process survives /mcp Reconnect
+
+- **Area:** Intercom
+- **Where:** agent-intercom-claude claude-server.mjs lifecycle
+- **Problem:** On sentry two claude-server processes share one Claude parent after reconnects: pid 78629 started 2026-11-28 and pid 24940 started at the latest reconnect. The stale one may hold or contend for the session identity.
+- **Recommendation:** Exit when stdin closes or the MCP client disconnects; test that a reconnect leaves exactly one server per Claude process.
+- **Fix with:** root-cause
+- **Effort:** S
 
 ### PIB-5 · P4 · Archives carry native prebuilds for other platforms
 
