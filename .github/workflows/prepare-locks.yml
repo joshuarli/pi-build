@@ -43,8 +43,8 @@ jobs:
           printf 'PYTHON=%s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >> "$GITHUB_ENV"
       - name: Prepare locks
         run: make prepare TARGET="${{ matrix.target }}" PROFILE=full PYTHON="$PYTHON"
-      - name: Require shared core lock unchanged
-        run: git diff --exit-code -- locks/core-build
+      - name: Require the shared TypeScript build lock unchanged
+        run: git diff --exit-code -- locks/tsc-build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: locks-${{ matrix.target }}

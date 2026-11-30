@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const extensionPackages = ["pi-subagents", "@dataforxyz/agent-intercom-pi", "pi-muse-subscription"];
+const extensionPackages = ["pi-subagents", "pi-muse-subscription"];
 const removedPackages = ["tsx", "esbuild", "@esbuild", "@aws-sdk", "@smithy", "@aws/lambda-invoke-store"];
 const bedrockModules = [
   "@earendil-works/pi-ai/dist/api/bedrock-converse-stream.js",
@@ -54,18 +54,8 @@ function prepareHeadless(runtime, ts) {
     for (const key of ["main", "exports", "pi"]) {
       if (pkg[key] !== undefined) pkg[key] = rewriteEntrypoints(pkg[key]);
     }
-    if (name === "@dataforxyz/agent-intercom-pi") delete pkg.dependencies.tsx;
     writeFileSync(path, JSON.stringify(pkg, null, 2) + "\n");
   }
-  const spawnPath = join(modules, "@dataforxyz/agent-intercom-pi/broker/spawn.js");
-  const spawn = readFileSync(spawnPath, "utf8");
-  if (!spawn.includes('"broker.ts"')) throw new Error("intercom broker entry point changed");
-  writeFileSync(spawnPath, spawn.replace('"broker.ts"', '"broker.js"'));
-  const configPath = join(modules, "@dataforxyz/agent-intercom-pi/config.js");
-  const config = readFileSync(configPath, "utf8");
-  if (!config.includes('brokerCommand: "npx"') || !config.includes('brokerArgs: ["--no-install", "tsx"]'))
-    throw new Error("intercom default launch configuration changed");
-  writeFileSync(configPath, config.replace('brokerCommand: "npx"', 'brokerCommand: "node"').replace('brokerArgs: ["--no-install", "tsx"]', "brokerArgs: []"));
   for (const relative of bedrockModules) {
     const path = join(modules, relative);
     const source = readFileSync(path, "utf8");

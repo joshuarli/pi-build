@@ -1,0 +1,9 @@
+{
+  "name": "usr-pi-build-typescript",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Build-time TypeScript compiler for packaging source extension snapshots",
+  "dependencies": {
+    "typescript": "5.9.3"
+  }
+}

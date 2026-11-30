@@ -19,7 +19,7 @@ class VendorUpdateTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name).resolve()
         self.manifest = self.root / "sources/upstreams.json"
-        self.names = ("pi-subagents", "agent-intercom-core")
+        self.names = ("pi-subagents", "pi-muse-subscription")
         sources: dict[str, object] = {}
         self.raw = {"schema": 1, "opaque": {"kept": [2]}, "sources": sources}
         for name in self.names:
@@ -113,7 +113,7 @@ class VendorUpdateTests(unittest.TestCase):
 
     def test_update_preserves_every_snapshot_if_the_second_checkout_fails(self):
         def fail_second(*args, cwd=None):
-            if args[:2] == ("git", "clone") and args[-1].endswith("agent-intercom-core-checkout"):
+            if args[:2] == ("git", "clone") and args[-1].endswith("pi-muse-subscription-checkout"):
                 raise ValueError("fixture clone failed")
             return self.staged_command(*args, cwd=cwd)
 
@@ -127,7 +127,7 @@ class VendorUpdateTests(unittest.TestCase):
 
     def test_update_restores_snapshots_if_a_rename_or_manifest_commit_fails(self):
         replace = os.replace
-        for failed in ("agent-intercom-core-new", "upstreams.json.tmp"):
+        for failed in ("pi-muse-subscription-new", "upstreams.json.tmp"):
             def fail_selected(source, destination, *, failed_name=failed):
                 if Path(source).name == failed_name:
                     raise OSError(f"fixture replace failed: {failed_name}")
@@ -147,7 +147,7 @@ class VendorUpdateTests(unittest.TestCase):
 
         def change_after_install(source, destination):
             replace(source, destination)
-            if Path(source).name == "agent-intercom-core-new":
+            if Path(source).name == "pi-muse-subscription-new":
                 (Path(destination) / "src/nested/index.ts").write_bytes(b"invalid installed bytes")
 
         with (
@@ -206,8 +206,8 @@ class VendorUpdateTests(unittest.TestCase):
         replace = os.replace
 
         def fail_restore(source, destination):
-            if Path(source).name == "agent-intercom-core-previous":
-                raise OSError("fixture cannot restore the original Intercom snapshot")
+            if Path(source).name == "pi-muse-subscription-previous":
+                raise OSError("fixture cannot restore the original Muse snapshot")
             return replace(source, destination)
 
         with (

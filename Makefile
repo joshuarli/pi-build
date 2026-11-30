@@ -15,7 +15,7 @@ BASE ?= origin/main
 MUTATION_ENGINE_REV := 1497970d9454a6a9875b1f201cbaad71fd92a010
 MUTATION_ENGINE := .work/mutation-engine/$(MUTATION_ENGINE_REV).py
 
-.PHONY: prepare build verify repro sizes size-diff test coverage mutants-diff test-companions test-intercom lint clean
+.PHONY: prepare build verify repro sizes size-diff test coverage mutants-diff lint clean
 prepare:
 	PREPARE_LOCKS=1 $(NODE) --version
 	PREPARE_LOCKS=1 PYTHON="$(PYTHON)" bash tools/build.sh "$(TARGET)" "$(PROFILE)" "$(BUILD)" "$(ARTIFACT)" "$(VERSION)"
@@ -31,7 +31,6 @@ verify:
 	$(NODE) "$(VERIFY_ROOT)/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js" --version
 	TMPDIR="$(CURDIR)/.work/tmp" $(NODE) tools/verify.mjs "$(CURDIR)/$(VERIFY_ROOT)"
 	TMPDIR="$(CURDIR)/.work/tmp" $(NODE) tools/verify-providers.mjs "$(CURDIR)/$(VERIFY_ROOT)" "$(PROFILE)"
-	TMPDIR="$(CURDIR)/.work/tmp" $(NODE) tools/verify-companions.mjs "$(CURDIR)/dist/$(PROFILE)"
 
 repro: build
 	$(NODE) --version
@@ -67,14 +66,6 @@ mutants-diff: $(MUTATION_ENGINE)
 	mkdir -p .work/tmp
 	TMPDIR="$(CURDIR)/.work/tmp" UV_PROJECT_ENVIRONMENT="$(CURDIR)/.work/mutation-venv" \
 		uv run --locked python .github/scripts/python_mutants_gate.py "$(MUTATION_ENGINE)" --base "$(BASE)"
-
-test-companions:
-	mkdir -p .work/tmp
-	TMPDIR="$(CURDIR)/.work/tmp" $(NODE) --test tests/verify-companions.test.mjs
-
-test-intercom:
-	mkdir -p .work/tmp
-	PYTHON="$(PYTHON)" $(NODE) tools/test-intercom.mjs
 
 lint:
 	uv run --locked ruff check tools tests .github/scripts/python_mutants_gate.py
