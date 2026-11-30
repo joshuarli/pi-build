@@ -39,5 +39,3 @@ jobs:
           version: 0.13.7
       - name: test
         run: make test
-      - name: verify companion fixtures
-        run: make test-companions

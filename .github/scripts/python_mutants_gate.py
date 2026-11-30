@@ -18,7 +18,6 @@ ARCHIVE_TEST = "tests/archive_test.py"
 TESTS = {
     "archive": (ARCHIVE_TEST,),
     "fetch": (PACKAGE_TEST,),
-    "intercom": ("tests/intercom_overlay_test.py",),
     "pack": (PACKAGE_TEST,),
     "release": ("tests/release_test.py",),
     "sizes": ("tests/sizes_test.py",),
@@ -38,10 +37,8 @@ CLIS = {
 }
 BUILD_TOOLS = {
     "tools/build.sh", "tools/compile-devin.mjs", "tools/headless.mjs", "tools/patch-pi-help.mjs",
-    "tools/test-intercom.mjs", "tools/toolchain.sh", "tools/verify-companions.mjs",
-    "tools/verify-providers.mjs", "tools/verify.mjs",
-    "tests/intercom-claude-delivery.test.mjs", "tests/intercom-tailnet-policy.test.mjs", "tests/intercom-tailnet-transport.test.mjs",
-    "tests/pi-help.test.mjs", "tests/verify-companions.test.mjs",
+    "tools/toolchain.sh", "tools/verify-providers.mjs", "tools/verify.mjs",
+    "tests/pi-help.test.mjs",
 }
 CYCLE = "tools.archive.x_validate_members__mutmut_67"
 
@@ -55,12 +52,10 @@ def select(changes: dict[str, str]) -> set[str]:
             if status in ("D", "T"):
                 raise ValueError(f"missing or replaced Python source: {path}")
             selected.add(SOURCES[path])
-            if path == "tools/vendor.py":
-                selected.add("intercom")
         elif path in SHARED or path in BUILD_TOOLS or path.startswith(("locks/", "patches/", "overlays/")):
             selected.update(TESTS)
         elif path.startswith("sources/"):
-            selected.update(("archive", "intercom", "vendor"))
+            selected.update(("archive", "vendor"))
         else:
             affected = {module for module, tests in TESTS.items() if path in tests}
             if not affected and not path.endswith(".md"):

@@ -7,7 +7,6 @@ already be in ASSET_DIR with the recorded digest and size.
 """
 import json
 import sys
-import tarfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict, TypeGuard
@@ -16,8 +15,7 @@ from buildlib.hashing import sha256_file
 from buildlib.release import write_sha256sums
 from buildlib.targets import TRIPLES as TARGETS
 
-SHARED = ("schema", "builder_revision", "profile", "product", "version", "sources_sha256", "components", "companions")
-COMPANIONS = ("agent-intercom-claude", "agent-intercom-codex", "agent-intercom-opencode")
+SHARED = ("schema", "builder_revision", "profile", "product", "version", "sources_sha256", "components")
 
 
 digest = sha256_file
@@ -39,7 +37,6 @@ class Release(TypedDict):
     version: str
     sources_sha256: object
     components: object
-    companions: object
     targets: dict[str, TargetRecord]
     inputs: dict[str, object]
 
@@ -74,7 +71,7 @@ def merge(assets: Path, parts: Sequence[Mapping[str, object]]) -> Release:
     merged: Release = {
         "schema": schema, "builder_revision": revision, "profile": profile, "product": product, "version": version,
         "sources_sha256": first.get("sources_sha256"), "components": first.get("components"),
-        "companions": first.get("companions"), "targets": {}, "inputs": {},
+        "targets": {}, "inputs": {},
     }
     for part in parts:
         for key in SHARED:
@@ -103,33 +100,6 @@ def merge(assets: Path, parts: Sequence[Mapping[str, object]]) -> Release:
                 raise ValueError(f"manifest differs from provenance for {target}")
             merged["targets"][target] = record
             merged["inputs"][target] = object_mapping(part["inputs"])[target]
-    companions = merged.get("companions")
-    if not isinstance(companions, dict) or set(companions) != set(COMPANIONS):
-        raise ValueError(f"release requires companions {', '.join(COMPANIONS)}")
-    for name, raw_record in object_mapping(companions).items():
-        record = object_mapping(raw_record)
-        expected = {"archive", "version", "sha256", "bytes", "source_sha"}
-        archive_name = record.get("archive")
-        if set(record) != expected or not isinstance(archive_name, str) or not all(isinstance(value, str) for value in (record["version"], record["sha256"], record["source_sha"])):
-            raise ValueError(f"invalid companion record {name}")
-        if type(record["bytes"]) is not int or record["bytes"] <= 0:
-            raise ValueError(f"invalid companion size {name}")
-        archive = assets / archive_name
-        if archive.name != record["archive"] or not archive.is_file() or archive.is_symlink():
-            raise ValueError(f"missing companion archive {archive}")
-        if archive.stat().st_size != record["bytes"] or digest(archive) != record["sha256"]:
-            raise ValueError(f"companion archive digest or size mismatch: {name}")
-        name_parts = Path(archive_name).parts
-        if len(name_parts) != 1:
-            raise ValueError(f"companion archive must not contain directories: {name}")
-        with tarfile.open(archive, "r:gz") as bundle:
-            members = bundle.getmembers()
-            if not members:
-                raise ValueError(f"companion archive is empty: {name}")
-            for member in members:
-                member_path = Path(member.name)
-                if member.name.startswith("/") or ".." in member_path.parts:
-                    raise ValueError(f"companion archive has unsafe member {member.name}: {name}")
     if sorted(merged["targets"]) != sorted(TARGETS):
         raise ValueError(f"release requires targets {', '.join(TARGETS)}")
     return merged

@@ -25,8 +25,6 @@ mkdirSync(cwd, { recursive: true });
 mkdirSync(agentDir, { recursive: true });
 mkdirSync(home, { recursive: true });
 mkdirSync(binDir, { recursive: true });
-mkdirSync(join(agentDir, "intercom"), { recursive: true });
-writeFileSync(join(agentDir, "intercom", "config.json"), JSON.stringify({ enabled: false }));
 const fakeMuse = join(binDir, "muse");
 writeFileSync(fakeMuse, `#!/bin/sh\nprintf called >> ${museCalls}\n`);
 chmodSync(fakeMuse, 0o755);
@@ -70,7 +68,6 @@ const resourceLoader = new sdk.DefaultResourceLoader({
   noContextFiles: true,
   additionalExtensionPaths: [
     extensionPath("pi-subagents"),
-    extensionPath("@dataforxyz/agent-intercom-pi"),
     extensionPath("pi-muse-subscription"),
     extensionPath("pi-devin-local"),
   ],

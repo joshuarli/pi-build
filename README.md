@@ -24,7 +24,7 @@ The build requires a native runner for `TARGET`. A successful build on one targe
 
 `sources.lock.json` pins the toolchain downloads by URL and SHA-256. `bootstrap.lock.json` pins the toolchain versions that `tools/build.sh` asserts and lists the inputs each target installs. npm packages are pinned by the lockfiles under `locks/`, which resolve from the stuff registry (`https://npm.17166969.xyz/current/`) as set in each directory's `.npmrc`.
 
-`make build` uses the committed package locks and local source tarballs. It runs `npm ci` in an isolated work directory. It fails if source tarballs differ from the prepared inputs. `make verify` checks the archive manifest and digest, extracts the archive, starts the CLI, and loads and binds the subagents, intercom, Muse, and Devin extensions. Its Muse fixture confirms that offline startup registers the approved Ember and Spark models without launching `muse` for catalog refresh.
+`make build` uses the committed package locks and local source tarballs. It runs `npm ci` in an isolated work directory. It fails if source tarballs differ from the prepared inputs. `make verify` checks the archive manifest and digest, extracts the archive, starts the CLI, and loads and binds the subagents, Muse, and Devin extensions. Its Muse fixture confirms that offline startup registers the approved Ember and Spark models without launching `muse` for catalog refresh.
 
 The shipped `pi --help` includes the command reference and examples. The build applies `overlays/pi-cli/help.mjs` to the locked Pi package with `tools/patch-pi-help.mjs`; `make verify` checks the packaged help offline with `tests/pi-help.test.mjs`.
 
@@ -50,21 +50,14 @@ adapter speaks an unofficial protocol; pin and re-qualify it on every update.
 
 Each release has, per target, `pi-<profile>-<version>-<target>.tar.xz` and `pi-<profile>-<version>-<target>.manifest.json` (for example `pi-full-1.5.0-aarch64-apple-darwin.tar.xz`). The manifest records the product, version, target, source revision, `sources.lock.json` digest, archive digest, byte count, and package payload inventory. `SHA256SUMS` covers every other release asset. `provenance.json` records the builder revision, source snapshot digest, target artifact identities, package lock digests, patch digest, builder tool digest, and tool versions.
 
-The Pi CLI and SDK are exact-version precompiled registry packages whose package integrity values are in the npm lock. The intercom core is compiled from its preserved source. The Pi adapters are packed from preserved source snapshots. `patches/muse-offline-catalog.patch` and `patches/muse-host-trust.patch` apply only to the copied Muse source during packaging. `patches/drop-windows.patch` applies to the copied sources after the Intercom patches, stripping Windows-only code paths (named-pipe and loopback TCP transports, the `wscript` broker launcher, `.cmd`/`.bat` shim handling, PowerShell-based process probes and the related docs) from every packed extension; regenerate it by editing the prepared tree (`tools/intercom.py prepare .work/drop-windows/packages`) and diffing against a fresh prepare with `diff -ruN`, rewriting the `---`/`+++` headers to `a/<name>/…`/`b/<name>/…`. `sources/` remains unchanged.
-
-Intercom additionally supports explicitly enrolled coordinator sessions across a
-tailnet. The reviewed `intercom-tailnet` patches and administration overlay apply
-only to copied sources, with their digest recorded in release provenance. Run
-`make test-intercom` for the broker/client protocol checks. See the
-[implementation and verification handoff](docs/verification/intercom-tailnet.md)
-for configuration, coordinator boundaries, release adoption and two-host checks.
+The Pi CLI and SDK are exact-version precompiled registry packages whose package integrity values are in the npm lock. The `pi-subagents` and Muse adapters are packed from preserved source snapshots. `patches/muse-offline-catalog.patch` and `patches/muse-host-trust.patch` apply only to the copied Muse source during packaging. `patches/drop-windows.patch` applies to the copied source snapshots, stripping Windows-only code paths (named-pipe and loopback TCP transports, the `wscript` broker launcher, `.cmd`/`.bat` shim handling, PowerShell-based process probes and the related docs) from every packed extension; regenerate it by editing the materialized tree under `.work/build/<target>/<profile>/packages` and diffing it against a fresh `make prepare` copy with `diff -ruN`, rewriting the `---`/`+++` headers to `a/<name>/…`/`b/<name>/…`. `sources/` remains unchanged.
 
 If a source update reports a failed restore, any pending originals
 remain under `sources/.pi-backup-*/` with `-previous` names. Restore those
 directories before retrying, then run `python3 -I tools/vendor.py check`
 to compare the installed snapshots with `sources/upstreams.json`.
 
-`PROFILE=headless-usr` builds a reduced runtime from the same locked inputs. Packaging compiles the three extensions and Intercom broker with the pinned build-time TypeScript compiler. The archive excludes source maps and type declarations, `tsx`, esbuild, and the AWS/Smithy packages. Bedrock requests return an explicit unsupported-profile error. The full profile retains Bedrock support.
+`PROFILE=headless-usr` builds a reduced runtime from the same locked inputs. Packaging compiles the three extensions with the pinned build-time TypeScript compiler. The archive excludes source maps and type declarations, `tsx`, esbuild, and the AWS/Smithy packages. Bedrock requests return an explicit unsupported-profile error. The full profile retains Bedrock support.
 
 The reduced profile preserves docs, examples, licenses, images, the interactive CLI, and OpenCode Go's Anthropic, Google, and OpenAI protocols. It supplies runtime SDK JavaScript without development declarations. Pi retains `jiti` for user-provided extensions. `headless-usr` describes the intended consumer rather than a dedicated CLI entry point without interactive code.
 

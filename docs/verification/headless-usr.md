@@ -29,8 +29,7 @@ performance comparisons remain tracked in `TODO.md` (PIB-8).
 
 The full profile keeps the original runtime packages. The reduced profile applies these changes after the locked install:
 
-- Compile every TypeScript implementation module in subagents, Intercom, and Muse with the existing pinned TypeScript 5.9.3 build dependency. Rewrite package entry points and relative imports to JavaScript. Preserve the source snapshots.
-- Point Intercom's broker launch at JavaScript and use native Node arguments by default.
+- Compile every TypeScript implementation module in subagents and Muse with the pinned TypeScript 5.9.3 build dependency. Rewrite package entry points and relative imports to JavaScript. Preserve the source snapshots.
 - Replace the unbundled and bundled Bedrock implementations with the same explicit unsupported-profile error.
 - Remove `tsx`, esbuild and its native platform package, AWS/Smithy, and their now-unused `@aws/lambda-invoke-store` dependency.
 - Exclude maps and declarations when archiving. Derive manifest package sizes from the files actually archived.
@@ -61,7 +60,7 @@ Both profiles pass `make repro verify` on these native environments:
 
 Builders use Node 26.13.0, npm 12.2.2, Python 3.15.1, and jaq 3.1.2. Linux musl checks use the pinned musl Node and Alpine image from the release workflow. No architecture emulation is used.
 
-The runtime fixtures check CLI version output, all three extensions binding, offline Muse model registration, all four OpenCode Go streaming protocols, SDK RPC with a detached child returning the expected completion, and authorized Intercom messaging in both directions. Intercom confirmation remains enabled and inbound messages do not trigger automatic wakeup. npm and npx traps remain unused.
+The runtime fixtures check CLI version output, all three extensions binding, offline Muse model registration, all four OpenCode Go streaming protocols, and SDK RPC with a detached child returning the expected completion. npm and npx traps remain unused.
 
 Reduced-profile checks reject Bedrock through the real lazy SDK streaming API and the bundled implementation. A macOS check with Node source maps enabled confirms that the generated JavaScript stack retains file and line locations without map files. Deliberately changing the compiled Ember output limit makes the extension verifier fail, and restoring the module makes it pass.
 

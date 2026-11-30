@@ -1,9 +1,7 @@
-import gzip
 import hashlib
 import io
 import json
 import sys
-import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -14,11 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.release import TARGETS, main, merge, object_mapping, write
 
 REVISION = "a" * 40
-COMPANIONS = {
-    "agent-intercom-claude": "0.10.0",
-    "agent-intercom-codex": "0.10.0",
-    "agent-intercom-opencode": "0.10.0",
-}
 
 
 class FixturePart(TypedDict):
@@ -29,34 +22,8 @@ class FixturePart(TypedDict):
     version: str
     sources_sha256: str
     components: dict[str, str]
-    companions: dict[str, dict[str, str | int]]
     targets: dict[str, dict[str, str | int]]
     inputs: dict[str, object]
-
-
-def write_companions(assets: Path) -> dict[str, dict[str, str | int]]:
-    companions: dict[str, dict[str, str | int]] = {}
-    for name, version in COMPANIONS.items():
-        member = tarfile.TarInfo("package/package.json")
-        payload = json.dumps({"name": name, "version": version}).encode()
-        member.size = len(payload)
-        member.mtime = 0
-        buffer = io.BytesIO()
-        with (
-            gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as compressed,
-            tarfile.open(fileobj=compressed, mode="w") as bundle,
-        ):
-            bundle.addfile(member, io.BytesIO(payload))
-        archive = assets / f"{name}-{version}.tgz"
-        archive.write_bytes(buffer.getvalue())
-        companions[name] = {
-            "archive": archive.name,
-            "version": version,
-            "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-            "bytes": archive.stat().st_size,
-            "source_sha": "c" * 40,
-        }
-    return companions
 
 
 def part(assets: Path, target: str, revision: str = REVISION, profile: str = "full") -> FixturePart:
@@ -66,7 +33,7 @@ def part(assets: Path, target: str, revision: str = REVISION, profile: str = "fu
     (assets / f"pi-{profile}-1.5.0-{target}.manifest.json").write_text(json.dumps({"sha256": sha256, "source_revision": revision}))
     return {
         "schema": 1, "builder_revision": revision, "profile": profile, "product": f"pi-{profile}", "version": "1.5.0",
-        "sources_sha256": "s", "components": {"c": "x"}, "companions": write_companions(assets),
+        "sources_sha256": "s", "components": {"c": "x"},
         "targets": {target: {"target": target, "profile": profile, "archive": archive.name, "sha256": sha256, "bytes": len(target)}},
         "inputs": {target: {"lock_sha256": target}},
     }
@@ -226,97 +193,6 @@ class ReleaseTests(unittest.TestCase):
                     merge(self.assets, parts)
                 path.unlink()
                 original.unlink()
-
-    def test_rejects_invalid_companion_metadata(self):
-        for field, value in (("archive", 1), ("version", 1), ("extra", "x"), ("bytes", True)):
-            with self.subTest(field=field):
-                parts = [part(self.assets, target) for target in TARGETS]
-                for item in parts:
-                    item["companions"]["agent-intercom-claude"][field] = value
-                with self.assertRaisesRegex(ValueError, "invalid companion (record|size)"):
-                    merge(self.assets, parts)
-
-    def companion_release(self):
-        parts = [part(self.assets, target) for target in TARGETS]
-        companions = parts[0]["companions"]
-        for package in parts:
-            package["companions"] = companions
-        name = "agent-intercom-claude"
-        return parts, name, companions[name], self.assets / f"{name}-{COMPANIONS[name]}.tgz"
-
-    def test_rejects_missing_symlinked_or_nested_companion_archive(self):
-        for representation in ("missing", "symlinked", "nested"):
-            with self.subTest(representation=representation):
-                parts, _, record, archive = self.companion_release()
-                if representation == "missing":
-                    archive.unlink()
-                elif representation == "symlinked":
-                    original = archive.with_suffix(".original")
-                    archive.rename(original)
-                    archive.symlink_to(original.name)
-                else:
-                    directory = self.assets / "nested"
-                    directory.mkdir()
-                    archive.rename(directory / archive.name)
-                    record["archive"] = f"nested/{archive.name}"
-                try:
-                    with self.assertRaisesRegex(ValueError, "^missing companion archive .*agent-intercom-claude"):
-                        merge(self.assets, parts)
-                finally:
-                    if archive.is_symlink():
-                        archive.unlink()
-
-    def test_rejects_companion_size_or_digest_mismatch_independently(self):
-        for field, wrong_value in (("bytes", 0), ("bytes", 1), ("sha256", "0" * 64)):
-            with self.subTest(field=field, wrong_value=wrong_value):
-                parts, name, record, _ = self.companion_release()
-                record[field] = wrong_value
-                if wrong_value == 0:
-                    diagnostic = f"^invalid companion size {name}$"
-                else:
-                    diagnostic = f"^companion archive digest or size mismatch: {name}$"
-                with self.assertRaisesRegex(ValueError, diagnostic):
-                    merge(self.assets, parts)
-
-    def test_companion_requires_a_nonempty_gzip_tar(self):
-        for mode in ("w", "w:gz"):
-            with self.subTest(mode=mode):
-                parts, name, record, archive = self.companion_release()
-                with tarfile.open(archive, mode) as bundle:
-                    if mode == "w":
-                        bundle.addfile(tarfile.TarInfo("package/README.md"))
-                data = archive.read_bytes()
-                record["bytes"] = len(data)
-                record["sha256"] = hashlib.sha256(data).hexdigest()
-                if mode == "w":
-                    with self.assertRaises(tarfile.ReadError):
-                        merge(self.assets, parts)
-                else:
-                    with self.assertRaisesRegex(ValueError, f"^companion archive is empty: {name}$"):
-                        merge(self.assets, parts)
-
-    def test_companion_archive_member_names_must_be_relative_and_normalized(self):
-        for member_name in ("/package/README.md", "package/docs/../README.md"):
-            with self.subTest(member=member_name):
-                parts, name, record, archive = self.companion_release()
-                with (
-                    gzip.GzipFile(filename=str(archive), mode="wb", mtime=0) as compressed,
-                    tarfile.open(fileobj=compressed, mode="w") as bundle,
-                ):
-                    bundle.addfile(tarfile.TarInfo(member_name))
-                data = archive.read_bytes()
-                record["bytes"] = len(data)
-                record["sha256"] = hashlib.sha256(data).hexdigest()
-                with self.assertRaises(ValueError) as error:
-                    merge(self.assets, parts)
-                self.assertEqual(str(error.exception), f"companion archive has unsafe member {member_name}: {name}")
-
-    def test_rejects_missing_companion_kind(self):
-        parts = [part(self.assets, target) for target in TARGETS]
-        for item in parts:
-            del item["companions"]["agent-intercom-claude"]
-        with self.assertRaisesRegex(ValueError, f"^release requires companions {', '.join(COMPANIONS)}$"):
-            merge(self.assets, parts)
 
     def test_rejects_target_record_with_extra_identity_fields(self):
         parts = [part(self.assets, target) for target in TARGETS]

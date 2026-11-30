@@ -217,10 +217,8 @@ class VendorTests(unittest.TestCase):
             shared = ["package.json", "src/index.ts", "z/tool.cjs"]
             cases = {
                 "pi-subagents": sorted([*shared, "agents/main.md", "docs/guide.txt"]),
-                "agent-intercom-core": sorted([*shared, "broker/config.json"]),
-                "agent-intercom-claude": sorted(files[:7]),
-                "agent-intercom-codex": sorted(files[:7]),
-                "agent-intercom-opencode": sorted(files[:7]),
+                "pi-muse-subscription": sorted(shared),
+                "pi-devin-local": sorted(shared),
             }
             for name, expected in cases.items():
                 with self.subTest(snapshot=name):
@@ -240,10 +238,7 @@ class VendorTests(unittest.TestCase):
         tracked = json.loads((ROOT / "sources/upstreams.json").read_text())
         name = "pi-subagents"
         source = tracked["sources"][name]
-        paths = {
-            "pi-subagents", "agent-intercom-pi", "agent-intercom-core", "pi-muse-subscription",
-            "agent-intercom-claude", "agent-intercom-codex", "agent-intercom-opencode", "pi-devin-local",
-        }
+        paths = {"pi-subagents", "pi-muse-subscription", "pi-devin-local"}
         with tempfile.TemporaryDirectory(dir=".work/tmp") as directory:
             manifest = Path(directory) / "upstreams.json"
             with patch.object(vendor, "MANIFEST", manifest):
