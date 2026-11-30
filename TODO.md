@@ -5,6 +5,8 @@ Next: 11
 
 PIB-1 through PIB-4 are implemented and verified. The reduced profile is published as an opt-in release and pinned by `usr`; the committed full pin remains the default. See [headless runtime verification](docs/verification/headless-usr.md) for measurements, checks, and remaining limits.
 
+PIB-10 is implemented in the Claude companion. `tests/intercom-claude-delivery.test.mjs` exercises channel notifications and hook delivery against a running server, including an unanswered ask and its reply. Installation and live-session verification remain with the `usr` release owner; see [Intercom verification](docs/verification/intercom-tailnet.md).
+
 Headless does not mean text-only. Preserve docs, examples, licenses, images, extension loading, detached children, and OpenCode Go's Anthropic, Google, and OpenAI protocols. Any further provider restriction needs an explicit supported-model decision.
 
 ### PIB-7 · P2 · Verify Intercom across two enrolled hosts
@@ -22,15 +24,6 @@ Headless does not mean text-only. Preserve docs, examples, licenses, images, ext
 - **Where:** agent-intercom-claude claude-server (spawnBrokerIfNeeded, lazy getClient reconnect); broker/tailnet-admin.ts; usr intercom-tailnet run; docs/verification/intercom-tailnet.md
 - **Problem:** On 2026-11-21 a Claude coordinator on the Mac needed to message a long-running Claude session on threadripper (started 15 h earlier as plain `claude` in tmux). There was no path: (1) the tailnet hub on threadripper (tcp://100.98.145.91:47831) admits only coordinators launched through `intercom-tailnet run --endpoint ... --credential ... -- claude`; `intercom-tailnet inspect` listed only `mac/main`, not connected, and neither live session was enrolled, so both would have to be restarted, losing their context. (2) threadripper's machine broker (~/.pi/agent/intercom/broker.sock) was not running; the session's claude-server.mjs (alive for 16 h) only reconnects lazily on its own next intercom tool call, so a one-shot MCP client on the same host saw `No intercom sessions connected.` (3) Separately, `node .../agent-intercom-claude/dist/cci.mjs --help` started an intercom worker (`claude-josh-worktree-...`) and wrote claude-worker-mcp-*.json instead of printing help.
 - **Recommendation:** Let an already-running coordinator join a fleet without a restart, for example an MCP tool or command that loads an enrollment credential into the live claude-server and switches it to the remote endpoint, preserving the no-local-fallback rule. Keep a registered presence while the session is idle (eager connect or a heartbeat) so peers can discover it, with inboundTrigger still never by default. Make cci --help print usage without side effects. Acceptance: from the Mac, a coordinator discovers and delivers a message to a Claude session on threadripper that was started before enrollment, without restarting it; `cci --help` exits 0 printing help and creates no files or processes.
-- **Fix with:** none
-- **Effort:** M
-
-### PIB-10 · P2 · Inbound Intercom messages never reach a running Claude session until it polls
-
-- **Area:** Intercom
-- **Where:** Claude companion agent-intercom-claude (claude-server.mjs) and the Claude hooks usr installs for it
-- **Problem:** A message from sentry/crabc-coordinator to lisa/main sat unread in intercom_pending while the lisa session kept working. The session learned of it only when the owner told it to look. The MCP server stores inbound messages, but nothing surfaces them in the conversation, so a sender waits on a session that does not know it has mail.
-- **Recommendation:** Surface unread messages and asks without the model polling: a Claude Code hook (UserPromptSubmit, PostToolUse and Stop) that reads the session's unread count from the companion, injects new messages once as additional context, and on Stop blocks the end of a turn while an ask is unanswered. Add a test where a message delivered mid-turn appears in the next hook output exactly once.
 - **Fix with:** none
 - **Effort:** M
 

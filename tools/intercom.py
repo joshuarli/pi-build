@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PATCHES = ("intercom-tailnet-policy.patch", "intercom-tailnet-transport.patch")
+PATCHES = ("intercom-tailnet-policy.patch", "intercom-tailnet-transport.patch", "intercom-claude-delivery.patch")
 
 
 def inputs(root: Path = ROOT) -> list[Path]:
