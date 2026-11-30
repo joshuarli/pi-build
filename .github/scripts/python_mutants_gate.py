@@ -40,7 +40,7 @@ BUILD_TOOLS = {
     "tools/build.sh", "tools/compile-devin.mjs", "tools/headless.mjs", "tools/patch-pi-help.mjs",
     "tools/test-intercom.mjs", "tools/toolchain.sh", "tools/verify-companions.mjs",
     "tools/verify-providers.mjs", "tools/verify.mjs",
-    "tests/intercom-tailnet-policy.test.mjs", "tests/intercom-tailnet-transport.test.mjs",
+    "tests/intercom-claude-delivery.test.mjs", "tests/intercom-tailnet-policy.test.mjs", "tests/intercom-tailnet-transport.test.mjs",
     "tests/pi-help.test.mjs", "tests/verify-companions.test.mjs",
 }
 CYCLE = "tools.archive.x_validate_members__mutmut_67"
