@@ -39,7 +39,7 @@ try {
   if (process.env.INTERCOM_TEST_NO_SOCKETS === "1") {
     console.error("Intercom fixture mode: in-memory client transport; real socket smoke is skipped explicitly.");
   }
-  run(process.execPath, ["--test", "tests/intercom-tailnet-policy.test.mjs", "tests/intercom-tailnet-transport.test.mjs"],
+  run(process.execPath, ["--test", "tests/intercom-tailnet-policy.test.mjs", "tests/intercom-tailnet-transport.test.mjs", "tests/intercom-claude-delivery.test.mjs"],
     { env: { ...process.env, INTERCOM_TEST_PACKAGES: packages } });
 } finally {
   rmSync(work, { recursive: true, force: true });

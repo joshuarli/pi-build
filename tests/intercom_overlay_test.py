@@ -24,6 +24,7 @@ class IntercomOverlayTests(unittest.TestCase):
         files = {
             "patches/intercom-tailnet-policy.patch": b"first review",
             "patches/intercom-tailnet-transport.patch": b"second review",
+            "patches/intercom-claude-delivery.patch": b"third review",
             "overlays/z.txt": b"final overlay",
             "overlays/docs/topics/a.md": b"first overlay",
         }
@@ -36,6 +37,7 @@ class IntercomOverlayTests(unittest.TestCase):
         expected = (
             b"patches/intercom-tailnet-policy.patch\0first review\0"
             b"patches/intercom-tailnet-transport.patch\0second review\0"
+            b"patches/intercom-claude-delivery.patch\0third review\0"
             b"overlays/docs/topics/a.md\0first overlay\0overlays/z.txt\0final overlay\0"
         )
         self.assertEqual(intercom.digest(self.root), hashlib.sha256(expected).hexdigest())
@@ -50,6 +52,7 @@ class IntercomOverlayTests(unittest.TestCase):
         self.assertEqual(execute.call_args_list, [
             call(command, input=b"first review", cwd=self.destination, check=True),
             call(command, input=b"second review", cwd=self.destination, check=True),
+            call(command, input=b"third review", cwd=self.destination, check=True),
         ])
         files = {path.relative_to(self.destination).as_posix(): path.read_bytes()
                  for path in self.destination.rglob("*") if path.is_file()}
@@ -129,7 +132,7 @@ class IntercomOverlayTests(unittest.TestCase):
         ):
             intercom.prepare(prepared, self.root)
             self.assertEqual(sys.path[0], str(self.root))
-            self.assertEqual(execute.call_count, 2)
+            self.assertEqual(execute.call_count, 3)
             self.assertEqual((prepared / name / "index.ts").read_bytes(), original)
             self.assertFalse((prepared / name / "notes.txt").exists())
             self.assertEqual((prepared / "docs/topics/a.md").read_bytes(), b"first overlay")

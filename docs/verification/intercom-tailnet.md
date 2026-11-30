@@ -62,6 +62,55 @@ companion brokers are still local adapters; they must not own the hub registry.
 The dormant protected-provider/Boss migration contract is not enabled by this
 change and does not yet migrate v3 fleet grants.
 
+## Claude inbound delivery
+
+The Claude MCP server connects eagerly, mirrors inbound messages and asks to a
+private session inbox, and declares `claude/channel`. It emits a channel
+notification for each newly received message. Claude Code's
+[channel reference](https://code.claude.com/docs/en/channels-reference) says
+notifications have no delivery acknowledgment and may be deferred while Claude
+is busy. Channel registration also requires the documented channel opt-in; a
+non-allowlisted development server needs an interactive development flag.
+
+The companion's `dist/claude-intercom-hook.mjs` supplies the independent hook
+path. `UserPromptSubmit` and `PostToolUse` add each new inbox entry to context
+once per cursor. `Stop` continues the turn with any new entries and repeats
+unanswered asks until a successful reply or broker cancellation. Claude Code
+may override repeated Stop continuations at its documented limit and does not
+run Stop after a user interrupt; see the [hooks reference](https://code.claude.com/docs/en/hooks).
+Channel delivery and hook delivery are independent, so a message can appear on
+both paths. Neither path acknowledges model consumption.
+
+For each Claude session, `usr` must allocate a fresh absolute inbox path in a
+private session directory, create its empty file with mode `0600`, and export
+`CLAUDE_INTERCOM_INBOX` to both Claude Code and its MCP server. Do not reuse an
+inbox across concurrent or later sessions: its `.cursor`, `.cursor.lock`, and
+`.replies` siblings belong to that session. The server also creates a default
+inbox when the variable is absent, but hooks need the shared path. Install the
+updated companion and configure the following hooks, replacing the command path
+with the installed companion's absolute path:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/absolute/path/dist/claude-intercom-hook.mjs"}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "/absolute/path/dist/claude-intercom-hook.mjs"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "/absolute/path/dist/claude-intercom-hook.mjs"}]}]
+  }
+}
+```
+
+`make test-intercom` runs a real Claude MCP server against a local broker
+fixture. It checks the initialized capability, a mid-turn notification and
+single hook delivery, and Stop blocking until an ask is replied to. It does not
+prove delivery to a live Claude Code model or over the tailnet. After release
+and `usr` installation, repeat the two-host acceptance with a running Claude
+turn and check both paths. A forced termination can leave a cursor lock. After
+confirming no hook is running, remove that session's `.cursor.lock`.
+
+The changed companion no longer matches the existing locked companion archive.
+The release owner must refresh that build input before producing the release.
+
 ## Source and build ownership
 
 Preserved `sources/` inventories remain byte-for-byte upstream snapshots.
