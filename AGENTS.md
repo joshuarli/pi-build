@@ -16,4 +16,5 @@ The roadmap, [docs/roadmap.md](docs/roadmap.md), holds all current and future wo
 - `make verify` exercises an existing archive, the packaged CLI and help, extensions, and providers. `make repro` rebuilds and compares artifacts.
 - The campaign scope covers build and release tooling. It has no identified runtime workload for a performance gate.
 - `make sizes PROFILE=<profile>` verifies and reports artifacts; `make size-diff PROFILE=<profile> REFERENCE=<dir>` compares verified target pairs, with `SIZE_THRESHOLD` overriding the default 5% growth threshold. There is no performance benchmark entrypoint.
+- [Headless runtime verification](docs/verification/headless-usr.md) records the reduced profile's size comparison and checks.
 - `sources/upstreams.json` lists each bundled tree's repository and revision. `sources.lock.json` records toolchain URLs and digests.
