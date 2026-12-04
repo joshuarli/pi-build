@@ -1,13 +1,13 @@
 {
   "name": "usr-pi-offline-runtime",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.8.0",
   "type": "module",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.5.0",
-    "@earendil-works/pi-ai": "1.5.0",
-    "@earendil-works/pi-tui": "1.5.0",
-    "@earendil-works/pi-agent-core": "1.5.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-tui": "1.8.0",
+    "@earendil-works/pi-agent-core": "1.8.0",
     "pi-subagents": "file:tars/subagents.tgz",
     "pi-muse-subscription": "file:tars/muse.tgz",
     "tsx": "4.20.6",
