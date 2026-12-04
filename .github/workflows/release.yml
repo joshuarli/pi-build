@@ -10,6 +10,10 @@ on:
           - full
           - headless-usr
         default: full
+      publish:
+        description: Publish an immutable release after candidate verification
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -169,6 +173,7 @@ jobs:
 
   release:
     name: Create pre-release
+    if: inputs.publish
     needs: [preflight, build, musl]
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10

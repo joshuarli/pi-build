@@ -1,6 +1,6 @@
 TARGET ?= aarch64-apple-darwin
 PROFILE ?= full
-VERSION ?= 1.5.0
+VERSION ?= 1.8.0
 NODE ?= node
 PYTHON ?= python3.15
 PRODUCT := pi-$(PROFILE)

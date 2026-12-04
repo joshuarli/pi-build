@@ -93,7 +93,7 @@ Procedure: https://github.com/joshuarli/usr/blob/main/dotfiles/base/.agents/inst
   assert.deepEqual(parsers.parseArgs(['-p', 'Explain this project']).messages, ['Explain this project']);
   const version = run(['--version']);
   assert.equal(version.status, 0, version.stderr);
-  assert.equal(version.stdout.trim(), '1.5.0');
+  assert.equal(version.stdout.trim(), JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version);
   assert.equal(run(['-v']).stdout, version.stdout);
   assert(!version.stdout.includes(footer));
   console.log(`pi help: ${commands.length} command references and examples passed`);

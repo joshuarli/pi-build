@@ -83,6 +83,10 @@ elif [[ ! -f "$lockdir/package-lock.json" || ! -f "$lockdir/package.json" ]]; th
     printf "missing production lock; run make prepare explicitly\n" >&2
     exit 2
 fi
+if ! cmp -s "$work/runtime/package.json" "$lockdir/package.json"; then
+    printf "production lock manifest differs from requested runtime; run make prepare for %s\n" "$target" >&2
+    exit 2
+fi
 cp "$lockdir/package.json" "$work/runtime/package.json"
 cp "$lockdir/package-lock.json" "$work/runtime/package-lock.json"
 cp "$lockdir/.npmrc" "$work/runtime/.npmrc"
