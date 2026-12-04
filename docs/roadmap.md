@@ -4,15 +4,16 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-Pi 1.8.0 is prepared on `work/pi-codex-api` for `usr`'s direct-API
-`pi-codex-api` launcher. The Linux x86_64 lock, repeat build, extracted runtime,
-provider checks, and real-SDK launcher fixtures pass locally. The existing
-release and `usr` pin remain active until all native targets qualify.
+Pi 1.8.0 is on `main` for `usr`'s direct-API `pi-codex-api` launcher, with
+production locks for all three native targets. The Linux x86_64 lock, repeat
+build, extracted runtime, provider checks, and real-SDK launcher fixtures pass
+locally. The existing release and `usr` pin remain active until all native
+targets qualify.
 
-Resume by running **prepare locks** on that branch with authenticated GitHub
-Actions access. Review and commit its macOS ARM64 and Linux ARM64 lock artifacts,
-and compare the Linux x86_64 artifact with the locally prepared lock. Integrate
-the complete inputs into `main`, wait for green CI, then run **release** with
+**prepare locks** produced byte-identical locks for every target. They differed
+from the local x86_64 lock only in resolving `standardwebhooks` 1.4.2, a
+bundled-crypto release published hours earlier, so every target keeps the
+validated 1.4.1 lock. Resume by running **release** with
 `profile=headless-usr` and `publish=false`. Verify the candidate archives with
 the applicable `usr` offline probes, run **release** with `publish=true`, and
 independently verify the published assets before updating `usr`'s pin and version
