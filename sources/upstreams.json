@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Selected upstream source snapshots plus checked-in, SHA-256-verified Pi 1.5.0 CLI/SDK/Muse runtime archives. Normal Pi setup uses no npm or package registry. Full transitive JS artifacts are tracked in runtime/artifacts.json.",
+  "note": "Selected upstream source snapshots; Pi CLI and SDK packages are pinned in the target-specific npm locks.",
   "sources": {
     "pi-subagents": {
       "repository": "nicobailon/pi-subagents",
@@ -456,10 +456,10 @@
   "tracked_only": {
     "pi-sdk": {
       "repository": "earendil-works/pi",
-      "sha": "f9a26365568127461c47a07a37dcb42c140a3ac5",
-      "ref": "v1.5.0",
-      "version": "1.5.0",
-      "reason": "Pi 1.5.0 CLI/SDK JavaScript is included in the committed platform-specific runtime archives, authenticated by runtime/artifacts.json. Upstream source tree is not separately imported; full tagged source commit is recorded here for pi-update."
+      "sha": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+      "ref": "v1.8.0",
+      "version": "1.8.0",
+      "reason": "Pi CLI and SDK JavaScript is sourced from exact-version registry packages in target-specific npm locks; the upstream source tree is not separately imported."
     }
   }
 }
