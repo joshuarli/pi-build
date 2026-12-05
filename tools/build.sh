@@ -94,6 +94,9 @@ mkdir -p "$work/runtime/tars"
 cp "$lockdir/tars/"*.tgz "$work/runtime/tars/"
 (cd "$work/runtime" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --install-strategy=hoisted)
 node "$root/tools/patch-pi-help.mjs" "$work/runtime/node_modules/@earendil-works/pi-coding-agent"
+# Codemode scripts may run only models admitted by the global agent settings; fails on any
+# unrecognized copy of the codemode executor.
+node "$root/tools/patch-codemode-admission.mjs" "$work/runtime/node_modules/@earendil-works/pi-coding-agent"
 # Devin's provider has no production npm dependencies. Add the verified snapshot
 # after npm ci to preserve the existing per-target lockfiles and offline setup.
 cp -R "$work/packages/pi-devin-local" "$work/runtime/node_modules/pi-devin-local"
@@ -112,7 +115,7 @@ patch_digest=$(sha256sum "$root/patches/muse-offline-catalog.patch" | awk '{prin
 trust_patch_digest=$(sha256sum "$root/patches/muse-host-trust.patch" | awk '{print $1}')
 lock_digest=$(sha256sum "$lockdir/package-lock.json" | awk '{print $1}')
 drop_windows_patch_digest=$(sha256sum "$root/patches/drop-windows.patch" | awk '{print $1}')
-builder_tools_digest=$(cat "$root/tools/build.sh" "$root/tools/pack.py" "$root/tools/archive.py" "$root/tools/headless.mjs" "$root/tools/compile-devin.mjs" | sha256sum | awk '{print $1}')
+builder_tools_digest=$(cat "$root/tools/build.sh" "$root/tools/pack.py" "$root/tools/archive.py" "$root/tools/headless.mjs" "$root/tools/compile-devin.mjs" "$root/tools/patch-codemode-admission.mjs" "$root/overlays/pi-codemode/admission.mjs" | sha256sum | awk '{print $1}')
 node_version=$(node --version)
 npm_version=$(npm --version)
 python_version=$("$PYTHON" --version)

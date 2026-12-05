@@ -28,6 +28,25 @@ The build requires a native runner for `TARGET`. A successful build on one targe
 
 The shipped `pi --help` includes the command reference and examples. The build applies `overlays/pi-cli/help.mjs` to the locked Pi package with `tools/patch-pi-help.mjs`; `make verify` checks the packaged help offline with `tests/pi-help.test.mjs`.
 
+## Codemode model admission
+
+Pi's `codemode` scripts get a `models` global that runs classifier (decision) and image models with the session's credentials. Pi's model scope does not govern it, and no Pi setting restricts it. The build applies `overlays/pi-codemode/admission.mjs` to every copy of the codemode executor in the locked Pi package with `tools/patch-codemode-admission.mjs`: the SDK's `dist/extensions/codemode/execute.js` and the CLI bundle's `dist/bundle/chunks/execute-*.js`. The patcher fails the build before writing anything unless it finds exactly those two copies, each with the expected code shape.
+
+A script may run only a model whose exact `"provider/id"` is listed in `codemode.admittedModels` in the global agent settings, `$PI_CODING_AGENT_DIR/settings.json` (by default `~/.pi/agent/settings.json`; `--agent-dir` selects the same directory):
+
+```json
+{ "codemode": { "admittedModels": ["opencode-go/jev-1.14"] } }
+```
+
+- When the setting is absent or empty, scripts can run no model. `models.classify()` and `models.generateImages()` throw an error that names the setting before any request is sent.
+- The check compares the provider and ID of the model that `getModelOfType()` resolves with each entry, exactly. An entry with whitespace or a glob character (`*`, `?`, `[`, `]`) invalidates the whole setting, which then admits nothing.
+- `models.getModelsOfType()`, `models.getAvailableOfType()`, and `models.getModelOfType()` return only admitted models, chat models included, so a script cannot discover other models.
+- Only the global settings file is read, never a project's `.pi/settings.json`, so a repository cannot widen admission even when it is trusted. The file is read when each script starts, so an edit applies to the next script.
+- SDK hosts get the same check from Pi's agent directory (`PI_CODING_AGENT_DIR` or `~/.pi/agent`), not from a `SettingsManager` or `agentDir` passed to `createAgentSession()`. An in-memory settings manager cannot admit models.
+- Extensions keep unrestricted `ctx.modelRegistry` access; the setting governs scripts only.
+
+`make verify` runs `tests/codemode-admission.test.mjs` offline. It drives the packaged CLI with a scripted loopback chat model and loopback OpenCode Go and OpenRouter endpoints, and runs both executor copies in process. It checks the default refusal with no model request, a single admitted classifier, project settings that try to admit models, and a glob entry. It also checks that the patcher reproduces the shipped executors from their unpatched form and rejects altered copies, a missing bundle copy, and an extra copy without writing.
+
 ## Devin SWE-2 (experimental)
 
 The MIT-licensed `mizorewww/pi-devin` provider is stored as a source snapshot
