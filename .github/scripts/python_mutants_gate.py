@@ -36,9 +36,9 @@ CLIS = {
     VENDOR_TEST: (('ROOT / "tools/vendor.py", "--help"', 'ROOT / "cli-proof/vendor.py", "--help"'),),
 }
 BUILD_TOOLS = {
-    "tools/build.sh", "tools/compile-devin.mjs", "tools/headless.mjs", "tools/patch-pi-help.mjs",
-    "tools/toolchain.sh", "tools/verify-providers.mjs", "tools/verify.mjs",
-    "tests/pi-help.test.mjs",
+    "tools/build.sh", "tools/compile-devin.mjs", "tools/headless.mjs", "tools/patch-codemode-admission.mjs",
+    "tools/patch-pi-help.mjs", "tools/toolchain.sh", "tools/verify-providers.mjs", "tools/verify.mjs",
+    "tests/codemode-admission.test.mjs", "tests/pi-help.test.mjs",
 }
 CYCLE = "tools.archive.x_validate_members__mutmut_67"
 
