@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { Message, Usage as PiUsage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, StopReason, Usage as PiUsage } from "@earendil-works/pi-ai";
 import { previewDisplayText, sanitizeDisplayText, truncateDisplayText } from "./display-text.ts";
 import { formatToolCall } from "./formatters.ts";
 import type { AgentProgress, AsyncStatus, Details, DisplayItem, ErrorInfo, NestedRunSummary, SingleResult, ToolCallSummary, Usage } from "./types.ts";
@@ -132,6 +132,15 @@ function isNotFoundError(error: unknown): boolean {
 		&& error !== null
 		&& "code" in error
 		&& (error as NodeJS.ErrnoException).code === "ENOENT";
+}
+
+/** A `readStatus(asyncDir)` error caused by permissions on that run's own status file, which says nothing about whether its runner is alive. */
+export function isStatusAccessError(error: unknown, asyncDir: string): boolean {
+	const code = ((error as Error | undefined)?.cause as NodeJS.ErrnoException | undefined)?.code;
+	if (code !== "EACCES" && code !== "EPERM") return false;
+	const message = error instanceof Error ? error.message : "";
+	const quotedPath = `'${path.join(asyncDir, "status.json")}':`;
+	return message.startsWith(`Failed to inspect async status file ${quotedPath}`) || message.startsWith(`Failed to read async status file ${quotedPath}`);
 }
 
 export function readStatus(asyncDir: string): AsyncStatus | null {
@@ -298,6 +307,12 @@ export function getFinalOutput(messages: Message[]): string {
 
 export function getSingleResultOutput(result: Pick<SingleResult, "finalOutput" | "messages">): string {
 	return result.finalOutput ?? getFinalOutput(result.messages ?? []);
+}
+
+export const TRUNCATED_RESPONSE_ERROR = "Response was truncated: the model reached its maximum output length.";
+
+export function getTerminalAssistantStopReason(messages: Message[]): StopReason | undefined {
+	return messages.findLast((message): message is AssistantMessage => message.role === "assistant")?.stopReason;
 }
 
 export function getDisplayItems(messages: Message[] | undefined): DisplayItem[] {

@@ -1,5 +1,143 @@
---- a/pi-subagents/docs/agents.md	2026-11-12 09:01:56
-+++ b/pi-subagents/docs/agents.md	2026-11-15 08:45:53
+--- a/pi-devin-local/README.md
++++ b/pi-devin-local/README.md
+@@ -31,8 +31,6 @@
+ 3. Devin.app's bundled `devin` binary
+ 4. `which devin`
+ 
+-On Windows, discovery checks the CLI installer and Devin Desktop locations, then uses `where.exe` to search PATH. Native executables and `.cmd`/`.bat` wrappers are supported, including paths with spaces. `DEVIN_CLI` takes precedence on every platform.
+-
+ ## Install
+ 
+ From npm (listed in the [package gallery](https://pi.dev/packages)):
+--- a/pi-devin-local/src/cli.ts
++++ b/pi-devin-local/src/cli.ts
+@@ -7,30 +7,15 @@
+ const execFileAsync = promisify(execFile);
+ 
+ function candidateBins(): string[] {
+-  const localAppData = process.env.LOCALAPPDATA ?? join(homedir(), "AppData/Local");
+   return [
+     // Explicit override always wins. Read lazily so a value set after module
+     // load (e.g. by the host process) is still honoured.
+     process.env.DEVIN_CLI,
+-    ...(process.platform === "win32" ? [
+-    // Official installer location (%LOCALAPPDATA%\devin\cli\bin\devin.exe)
+-    join(localAppData, "devin/cli/bin/devin.exe"),
+-    // Devin Desktop (Windsurf-based) bundled CLI, per-user install
+-    join(localAppData, "Programs/Devin/resources/app/extensions/windsurf/devin/bin/devin.exe"),
+-    // Devin Desktop bundled CLI, machine-wide install
+-    process.env.ProgramFiles &&
+-      join(process.env.ProgramFiles, "Devin/resources/app/extensions/windsurf/devin/bin/devin.exe"),
+-    // Set by the official Windows installer when it completes normally.
+-    process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "devin/bin/devin.exe"),
+-    // Manual fallback for installs that could not finish while Devin was running.
+-    join(homedir(), ".devin-cli/devin.exe"),
+-    ] : [
+     join(homedir(), ".local/bin/devin"),
+     join(homedir(), ".devin/bin/devin"),
+     "/opt/homebrew/bin/devin",
+     "/usr/local/bin/devin",
+     "/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin",
+-    ]),
+   ].filter((p): p is string => Boolean(p));
+ }
+ 
+@@ -65,24 +50,15 @@
+ export async function whichDevin(): Promise<string | null> {
+   const known = findDevinBin();
+   if (known) return known;
+-  // Windows has no `which`; use `where` and probe the returned paths directly.
+-  const isWindows = process.platform === "win32";
+-  const locator = isWindows ? "where.exe" : "/usr/bin/which";
+-  const candidates = isWindows ? ["devin.exe", "devin.cmd", "devin"] : ["devin"];
+-  for (const candidate of candidates) {
+-    try {
+-      const { stdout } = await execFileAsync(locator, [candidate], { timeout: 5_000 });
+-      // `where` may return several lines; take the first existing one.
+-      for (const line of stdout.split(/\r?\n/)) {
+-        const path = line.trim();
+-        if (path && isFile(path)) {
+-          cachedBin = path;
+-          return path;
+-        }
+-      }
+-    } catch {
+-      // not on PATH
++  try {
++    const { stdout } = await execFileAsync("/usr/bin/which", ["devin"], { timeout: 5_000 });
++    const path = stdout.trim();
++    if (path && isFile(path)) {
++      cachedBin = path;
++      return path;
+     }
++  } catch {
++    // not on PATH
+   }
+   return null;
+ }
+@@ -98,18 +74,9 @@
+     );
+   }
+ 
+-  // Batch wrappers need cmd.exe. Quote paths with spaces, and reject shell
+-  // expansion characters rather than interpreting them as part of a command.
+-  const wrapper = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
+-  if (wrapper && [bin, ...args].some((part) => /["%!\r\n]/.test(part))) {
+-    throw new Error("Unsupported shell characters in Devin wrapper path or arguments. Set DEVIN_CLI to devin.exe.");
+-  }
+-  const executable = wrapper ? process.env.ComSpec || "cmd.exe" : bin;
+-  const commandArgs = wrapper ? ["/d", "/s", "/c", `"${[bin, ...args].map((part) => `"${part}"`).join(" ")}"`] : args;
+-
+   if (opts.inheritStdio) {
+     return await new Promise((resolve, reject) => {
+-      const child = spawn(executable, commandArgs, { stdio: "inherit", windowsVerbatimArguments: wrapper });
++      const child = spawn(bin, args, { stdio: "inherit" });
+       child.on("error", reject);
+       child.on("close", (code) => {
+         resolve({ stdout: "", stderr: "", code: code ?? 1 });
+@@ -118,10 +85,9 @@
+   }
+ 
+   try {
+-    const { stdout, stderr } = await execFileAsync(executable, commandArgs, {
++    const { stdout, stderr } = await execFileAsync(bin, args, {
+       timeout: opts.timeoutMs ?? 30_000,
+       maxBuffer: 8 * 1024 * 1024,
+-      windowsVerbatimArguments: wrapper,
+     });
+     return { stdout, stderr, code: 0 };
+   } catch (error) {
+--- a/pi-devin-local/src/desktop-auth.ts
++++ b/pi-devin-local/src/desktop-auth.ts
+@@ -28,12 +28,7 @@
+   const fallback =
+     process.platform === "darwin"
+       ? join(home, "Library/Application Support/Devin/User/globalStorage/state.vscdb")
+-      : process.platform === "win32"
+-        ? join(
+-            process.env.APPDATA ?? join(home, "AppData/Roaming"),
+-            "Devin/User/globalStorage/state.vscdb",
+-          )
+-        : join(home, ".config/Devin/User/globalStorage/state.vscdb");
++      : join(home, ".config/Devin/User/globalStorage/state.vscdb");
+   return [fallback];
+ }
+ 
+--- a/pi-devin-local/src/metadata.ts
++++ b/pi-devin-local/src/metadata.ts
+@@ -64,9 +64,7 @@
+   const os =
+     process.platform === "darwin"
+       ? "darwin"
+-      : process.platform === "win32"
+-        ? "windows"
+-        : "linux";
++      : "linux";
+   return Buffer.concat([
+     encodeString(1, IDE_NAME),
+     encodeString(2, version),
+--- a/pi-subagents/docs/agents.md
++++ b/pi-subagents/docs/agents.md
 @@ -86,7 +86,7 @@
  Use codex-exec-writer to make the requested workspace changes.
  ```
@@ -27,8 +165,8 @@
  
  These headless smokes rely on saved workspace trust. Cursor documents no passive command that checks workspace trust, so the smoke cannot verify it before launch. The operator must use Cursor's interactive trust flow for the exact disposable workspace and the exact derived prompt directory, `<state-root>/external-0.cursor-prompt`. Keep that prompt directory after the trust step. It must be empty, owned by the operator who runs the smoke, and must not be a symlink. The harness preserves this directory but creates its private handoff with exclusive `0600` access and removes the handoff after every run. Repeat the trust setup if either exact path changes.
  
---- a/pi-subagents/docs/configuration.md	2026-11-12 09:01:56
-+++ b/pi-subagents/docs/configuration.md	2026-11-15 08:45:53
+--- a/pi-subagents/docs/configuration.md
++++ b/pi-subagents/docs/configuration.md
 @@ -6,7 +6,7 @@
  
  ## Project root resolution (settings)
@@ -38,7 +176,7 @@
  
  ```json
  {
-@@ -251,7 +251,7 @@
+@@ -252,7 +252,7 @@
  
  Opt in to a best-effort Orca observer that creates one Orca terminal tab for each top-level subagent call and mirrors the run's live tool and assistant progress. Parallel and chain children share that one tab, with child section headers in the mirrored log. Tab titles use a persistent worktree-local sequence (`subagents · <run-label> · 1`, `... · 2`, and so on), so separate top-level calls do not reuse the same number. For the same worktree, `orca terminal create` runs one at a time in that sequence so observer tabs appear from left to right as `1`, then `2`, then `3`. This does **not** replace Pi as the runner: native Pi children keep the same lifecycle, status, control, artifact, and result paths. External CLI profiles also keep their existing runner and can mirror their stdout/stderr.
  
@@ -47,7 +185,7 @@
  
  Set `enabled` to `false` (or remove the block) as a kill switch. In that state, `pi-subagents` does not invoke `orca` and creates no Orca tabs. The temporary mirror files contain child output, use private file modes where supported, and are removed shortly after the run finishes. Each mirror is capped at 1 MiB. The observer stops accepting progress when the cap or stream backpressure is reached and appends a truncation notice. The viewer removes terminal control sequences with parser state that persists across file reads. On completion, the viewer exits back to the Orca terminal's shell prompt; the tab and its terminal scrollback remain open until the user closes the tab. A successfully completed native Pi run with a recorded session ends with a safely quoted `rm -- <exact-session-path>` command; failed, stopped, timed-out, and sessionless runs do not show the removal command.
  
-@@ -649,7 +649,7 @@
+@@ -662,7 +662,7 @@
  { "worktreeProvider": "auto", "worktreeBranchPrefix": "pi-subagents/" }
  ```
  
@@ -56,7 +194,7 @@
  
  `worktreeBranchPrefix` is normalized as a Git ref namespace and defaults to `pi-subagents/`. Branch names include readable task/lane identity plus run and fan-out indexes. Pi continues to own setup hooks, launch, handoff/diff evidence, resume, and cleanup; Worktrunk is used only to allocate and report the worktree path.
  
-@@ -668,7 +668,7 @@
+@@ -683,7 +683,7 @@
  
  Setup command waits are nonblocking and cancellable through existing run controls. Existing run deadlines and the hook timeout still apply; there is no new setup timeout or configuration.
  
@@ -65,7 +203,7 @@
  
  stdin is a JSON object with `repoRoot`, `worktreePath`, `agentCwd`, `branch`, `index`, `runId`, and `baseCommit`. stdout must be one JSON object, for example:
  
-@@ -780,7 +780,7 @@
+@@ -795,7 +795,7 @@
  
  Caps the total time a single retried filesystem operation may sleep, in milliseconds. Environment-only; there is no config key.
  
@@ -74,8 +212,8 @@
  
  That is the right trade-off for a CLI. It is the wrong one for a long-lived process that loads `pi-subagents` in-process and runs those writers on its event loop: one contended rename stalls everything it serves for the length of the ladder, and because the thread is parked rather than busy, it presents as an unresponsive process sitting at 0% CPU. A wide fanout makes contention on a single `status.json` likely.
  
---- a/pi-subagents/docs/standalone-background.md	2026-11-12 09:01:56
-+++ b/pi-subagents/docs/standalone-background.md	2026-11-15 08:45:53
+--- a/pi-subagents/docs/standalone-background.md
++++ b/pi-subagents/docs/standalone-background.md
 @@ -1,18 +1,10 @@
  # Standalone background execution
  
@@ -96,18 +234,18 @@
  
  ## Official binary gate
  
---- a/pi-subagents/docs/tool-reference.md	2026-11-12 09:01:56
-+++ b/pi-subagents/docs/tool-reference.md	2026-11-15 08:45:53
-@@ -252,7 +252,7 @@
- 
+--- a/pi-subagents/docs/tool-reference.md
++++ b/pi-subagents/docs/tool-reference.md
+@@ -256,7 +256,7 @@
  Rules:
  
+ - `action: "list"` shows at most 30 agents, then a `+N more` line pointing at `options.search`; `details.agentCapabilities` still covers every match.
 -- `options.capabilities: true` changes `action: "list"` to compact one-line rows and adds `details.agentCapabilities: { agents, restrictedCount, capabilityCeilingSources? }`. Each agent row includes source, aliases, runner type/capabilities, tools, MCP direct tools, mutation tools, model/thinking, default async/timeout, declared acceptance policy/role, output path/mode, skills/extensions, and whether the current capability ceiling allows execution. External CLI rows include `runner.command`, `runner.available`, and a bounded `runner.unavailableReason` when passive PATH/PATHEXT/X_OK lookup cannot find the command. It never includes an agent's system prompt. Rows show declared/default capabilities and command discoverability, not authentication, version compatibility, or successful launch; launch preflight remains authoritative.
 +- `options.capabilities: true` changes `action: "list"` to compact one-line rows and adds `details.agentCapabilities: { agents, restrictedCount, capabilityCeilingSources? }`. Each agent row includes source, aliases, runner type/capabilities, tools, MCP direct tools, mutation tools, model/thinking, default async/timeout, declared acceptance policy/role, output path/mode, skills/extensions, and whether the current capability ceiling allows execution. External CLI rows include `runner.command`, `runner.available`, and a bounded `runner.unavailableReason` when passive PATH/X_OK lookup cannot find the command. It never includes an agent's system prompt. Rows show declared/default capabilities and command discoverability, not authentication, version compatibility, or successful launch; launch preflight remains authoritative.
  - `create` uses `config.scope`, not `agentScope`.
  - `config.name` is the local frontmatter name; optional `config.package` registers the runtime name as `{package}.{name}` and is saved as separate `name` and `package` frontmatter.
  - `config.aliases` accepts a comma-separated string, string array, or `false` to clear aliases. Aliases resolve to the canonical agent name for execution and are shown by `list`/`get`.
-@@ -521,7 +521,7 @@
+@@ -525,7 +525,7 @@
  
  Foreground and background children keep running through their normal native Pi or `external-cli` path. For each top-level subagent call, the observer asks Orca to create one background terminal tab in the owning worktree and mirrors progress into it. Parallel and chain children share that tab and are separated by child headers. Titles receive a persistent worktree-local sequence number, including across separate workflow calls. Creates for the same worktree are serialized in that sequence so tabs appear to the right in order (`1`, then `2`, then `3`) instead of racing. Model/startup retries reuse the same observer. Attaching an already-running async root does not create a duplicate child tab. Terminal control sequences are removed at the viewer sink across read boundaries. Each mirror is capped at 1 MiB and truncates when the cap or stream backpressure is reached. After the run finishes, its viewer returns to the terminal shell instead of ending the terminal session, so the tab and scrollback remain until the user closes them. Successful native Pi runs with a known session append a safely quoted removal command for the exact verified session path; unsuccessful and sessionless runs append only their terminal status.
  
@@ -116,8 +254,8 @@
  
  Agent profile `runner.type` supports native Pi (the default), `external-cli`, and `external-job`. Orca is intentionally not a profile runner and does not own subagent execution, completion, cancellation, artifacts, or result delivery. External-job providers can optionally expose `followUp(input)` so a completed provider job can continue its parent conversation through `subagent({ action: "resume", id: "<run>", message: "..." })`.
  
---- a/pi-subagents/docs/workflows.md	2026-11-12 09:01:56
-+++ b/pi-subagents/docs/workflows.md	2026-11-15 08:45:53
+--- a/pi-subagents/docs/workflows.md
++++ b/pi-subagents/docs/workflows.md
 @@ -84,7 +84,7 @@
  The `workflow` field selects the script source:
  
@@ -136,8 +274,8 @@
  
  This is a permission layer around the VM, not an OS sandbox: network access stays open on Node 22 and 24, and child launches and `runs.host` commands still run in Pi under their own contracts. Bun has no permission model, so it keeps the in-process worker. If the Node process fails to start, the workflow fails; it never retries in an unrestricted worker.
  
---- a/pi-subagents/scripts/build-package.mjs	2026-11-12 09:01:56
-+++ b/pi-subagents/scripts/build-package.mjs	2026-11-15 08:44:36
+--- a/pi-subagents/scripts/build-package.mjs
++++ b/pi-subagents/scripts/build-package.mjs
 @@ -67,7 +67,7 @@
  	if (sourcePackage[field] !== undefined) publishedPackage[field] = sourcePackage[field];
  }
@@ -147,8 +285,8 @@
  // The compiled files stay in the package for child processes, and each bundled module keeps the
  // import.meta.url of its compiled file, so paths to agents, prompts, runners and package.json do not change.
  const bundleEntries = Object.entries(sourcePackage.exports).map(([name, target]) => {
---- a/pi-subagents/src/agents/agent-memory.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/agents/agent-memory.ts	2026-11-15 08:39:43
+--- a/pi-subagents/src/agents/agent-memory.ts
++++ b/pi-subagents/src/agents/agent-memory.ts
 @@ -78,18 +78,12 @@
  	} catch {
  		canonical = fs.realpathSync(candidate);
@@ -178,9 +316,9 @@
  	});
  	if (result.status !== 0) return false;
  	const lines = result.stdout.trim().split(/\r?\n/);
---- a/pi-subagents/src/agents/agents.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/agents/agents.ts	2026-11-15 08:40:42
-@@ -521,22 +521,8 @@
+--- a/pi-subagents/src/agents/agents.ts
++++ b/pi-subagents/src/agents/agents.ts
+@@ -526,22 +526,8 @@
  	if (offline === "1" || offline === "true" || offline === "yes") return null;
  	if (cachedGlobalNpmRoot !== null) return cachedGlobalNpmRoot;
  
@@ -204,7 +342,7 @@
  		return cachedGlobalNpmRoot;
  	} catch {
  		cachedGlobalNpmRoot = "";
-@@ -878,10 +864,7 @@
+@@ -883,10 +869,7 @@
  
  function findProjectRootCandidates(cwd: string): string[] {
  	const roots: string[] = [];
@@ -216,7 +354,7 @@
  		.filter((value): value is string => Boolean(value?.trim()))
  		.filter(isDirectory)
  		.map((value) => fs.realpathSync.native(value)));
-@@ -2747,10 +2730,8 @@
+@@ -2752,10 +2735,8 @@
  		getAgentDir(),
  		os.homedir(),
  		process.env.HOME ?? "",
@@ -227,8 +365,8 @@
  	]);
  }
  
---- a/pi-subagents/src/agents/global-npm-root.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/agents/global-npm-root.ts	2026-11-15 08:40:45
+--- a/pi-subagents/src/agents/global-npm-root.ts
++++ b/pi-subagents/src/agents/global-npm-root.ts
 @@ -1,11 +1,9 @@
 -import { exec, execFile } from "node:child_process";
 +import { execFile } from "node:child_process";
@@ -276,8 +414,8 @@
  		const cancel = () => {
  			child.kill();
  			finish(null);
---- a/pi-subagents/src/agents/skills.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/agents/skills.ts	2026-11-15 08:40:42
+--- a/pi-subagents/src/agents/skills.ts
++++ b/pi-subagents/src/agents/skills.ts
 @@ -127,22 +127,8 @@
  	if (offline === "1" || offline === "true" || offline === "yes") return null;
  	if (cachedGlobalNpmRoot !== null) return cachedGlobalNpmRoot;
@@ -302,8 +440,8 @@
  		return cachedGlobalNpmRoot;
  	} catch {
  		// Global npm root is optional in constrained environments.
---- a/pi-subagents/src/extension/subagent-guide.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/extension/subagent-guide.ts	2026-11-15 08:44:36
+--- a/pi-subagents/src/extension/subagent-guide.ts
++++ b/pi-subagents/src/extension/subagent-guide.ts
 @@ -93,7 +93,7 @@
  
  function readGuideFiles(topic: string, files: string[], root: string): string[] {
@@ -313,8 +451,8 @@
  		return files.map((file) => fs.readFileSync(path.join(root, file), "utf-8").replace(/\r\n/g, "\n"));
  	} catch (error) {
  		const message = error instanceof Error ? error.message : String(error);
---- a/pi-subagents/src/extension/tool-description.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/extension/tool-description.ts	2026-11-15 08:45:29
+--- a/pi-subagents/src/extension/tool-description.ts
++++ b/pi-subagents/src/extension/tool-description.ts
 @@ -51,7 +51,7 @@
  • Bind durable output ${on("workflow-scripts", "on runs.run/runs.all", "with output")}, not task filename prose; return actual outputReference/outputPathMapping/artifactPaths, evidence and residual risks.
  • Ordinary child subagents are not orchestrators; only configured fanout within depth/session limits. Use fresh-context read-only reviewers when independent review was requested. Oracle/advisor unknowns use supervisor dialogue; one-shot only when requested.
@@ -324,8 +462,8 @@
  • Model override: copy exact provider/id, not agent names. Thinking uses model suffix${on("watchdog", ", not watchdog-only thinking")}.
  • Missions auto-attach${on("missions", " unless options.mission:false")}; ${on("workflow-scripts", "await state.get(key)/state.set(key,JSONValue) requires a mission. ")}See guide topic missions. Omit acceptance for reviewer/read-only calls; acceptance.review.required requests independent writer review.
  • Inspect asyncId/asyncDir (status.json, events.jsonl, logs) with status/debug.run; control with interrupt/stop/resume/steer. For local Pi children explicitly granted subagent_command, command.status/yield/cancel targets one exact toolCallId without interrupting the child.
---- a/pi-subagents/src/inspectors/herdr/client.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/inspectors/herdr/client.ts	2026-11-15 08:31:07
+--- a/pi-subagents/src/inspectors/herdr/client.ts
++++ b/pi-subagents/src/inspectors/herdr/client.ts
 @@ -16,7 +16,7 @@
  	run<T = unknown>(args: string[], options?: { timeoutMs?: number; signal?: AbortSignal; textOk?: boolean }): Promise<HerdrResult<T>>;
  }
@@ -344,8 +482,37 @@
  				} catch (cause) {
  					const code = (cause as NodeJS.ErrnoException | undefined)?.code;
  					resolve(error("HERDR_UNAVAILABLE", code === "ENOENT"
---- a/pi-subagents/src/inspectors/session-roots-codec.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/inspectors/session-roots-codec.ts	2026-11-15 08:42:06
+--- a/pi-subagents/src/inspectors/herdr/project-panes.ts
++++ b/pi-subagents/src/inspectors/herdr/project-panes.ts
+@@ -7,7 +7,7 @@
+ import type { Details, HerdrProjectPaneSnapshot, SubagentState } from "../../shared/types.ts";
+ import { createHerdrClient, detectHerdr, type HerdrClient, type HerdrErrorCode } from "./client.ts";
+ import { focusHerdrPane, herdrPaneFocusTarget, herdrPaneRecord } from "./focus.ts";
+-import { formatShellCommand, type ShellFlavor } from "../shell-command.ts";
++import { formatShellCommand } from "../shell-command.ts";
+ 
+ export const HERDR_PROJECT_PANE_ACTIONS = ["project.open", "project.status", "project.close"] as const;
+ export type HerdrProjectPaneAction = typeof HERDR_PROJECT_PANE_ACTIONS[number];
+@@ -406,16 +406,10 @@
+ 	return { ok: true, data: runtime };
+ }
+ 
+-export function projectPaneShellFlavor(platform: NodeJS.Platform, shell: string | undefined): ShellFlavor {
+-	// Herdr types the command into the pane's own shell: Git Bash on Windows cannot parse PowerShell's `&` call operator.
+-	if (platform !== "win32") return "auto";
+-	return /(^|[\\/])(bash|zsh|sh|dash|ksh)(\.exe)?$/i.test(shell ?? "") ? "posix" : "auto";
+-}
+-
+ function projectPaneCommand(message: string | undefined): string {
+ 	const args = message?.trim() ? [message.trim()] : [];
+ 	const command = getPiSpawnCommand(args);
+-	return formatShellCommand(command.command, command.args, process.platform, projectPaneShellFlavor(process.platform, process.env.SHELL));
++	return formatShellCommand(command.command, command.args);
+ }
+ 
+ function canonicalRuntimePath(value: string | undefined): string | undefined {
+--- a/pi-subagents/src/inspectors/session-roots-codec.ts
++++ b/pi-subagents/src/inspectors/session-roots-codec.ts
 @@ -1,14 +1,6 @@
  /**
 - * Windows PowerShell has no backslash-escape for embedded double quotes: a
@@ -362,8 +529,8 @@
   */
  export function encodeSessionRoots(roots: readonly string[]): string {
  	return Buffer.from(JSON.stringify(roots), "utf-8").toString("base64");
---- a/pi-subagents/src/inspectors/shell-command.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/inspectors/shell-command.ts	2026-11-15 08:42:06
+--- a/pi-subagents/src/inspectors/shell-command.ts
++++ b/pi-subagents/src/inspectors/shell-command.ts
 @@ -1,5 +1,4 @@
 -function shellQuote(value: string, platform: NodeJS.Platform): string {
 -	if (platform === "win32") return `"${value.replaceAll('"', '\\"')}"`;
@@ -371,22 +538,27 @@
  	return `'${value.replaceAll("'", "'\\''")}'`;
  }
  
-@@ -7,10 +6,9 @@
+@@ -7,15 +6,9 @@
  	return /^[\w./@:-]+$/.test(value);
  }
  
--export function formatShellCommand(exe: string, args: readonly string[], platform: NodeJS.Platform = process.platform): string {
--	const quotedArgs = args.map((arg) => shellQuote(arg, platform));
--	if (platform === "win32") return `& ${[shellQuote(exe, platform), ...quotedArgs].join(" ")}`;
+-// Windows does not imply PowerShell: a Herdr pane may run Git Bash or another POSIX shell, which cannot parse the call operator.
+-export type ShellFlavor = "auto" | "posix";
+-
+-export function formatShellCommand(exe: string, args: readonly string[], platform: NodeJS.Platform = process.platform, flavor: ShellFlavor = "auto"): string {
+-	const posix = flavor === "posix" || (flavor === "auto" && platform !== "win32");
+-	const quotePlatform: NodeJS.Platform = posix ? "linux" : platform;
+-	const quotedArgs = args.map((arg) => shellQuote(arg, quotePlatform));
+-	if (!posix) return `& ${[shellQuote(exe, quotePlatform), ...quotedArgs].join(" ")}`;
 +export function formatShellCommand(exe: string, args: readonly string[]): string {
-+	const quotedArgs = args.map(shellQuote);
++	const quotedArgs = args.map((arg) => shellQuote(arg));
  	// Nushell treats a leading quoted token as a string, so use a bare invoker for paths that need quoting.
--	const invocation = isBareExecutable(exe) ? exe : `sh -c 'exec "$0" "$@"' ${shellQuote(exe, platform)}`;
+-	const invocation = isBareExecutable(exe) ? exe : `sh -c 'exec "$0" "$@"' ${shellQuote(exe, quotePlatform)}`;
 +	const invocation = isBareExecutable(exe) ? exe : `sh -c 'exec "$0" "$@"' ${shellQuote(exe)}`;
  	return [invocation, ...quotedArgs].join(" ");
  }
---- a/pi-subagents/src/inspectors/tmux/plugin.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/inspectors/tmux/plugin.ts	2026-11-15 08:41:23
+--- a/pi-subagents/src/inspectors/tmux/plugin.ts
++++ b/pi-subagents/src/inspectors/tmux/plugin.ts
 @@ -3,16 +3,14 @@
  import type { InspectorPlugin } from "../types.ts";
  
@@ -405,8 +577,8 @@
  		owns: (context) => readTmuxInspectorBindingForTarget(context.target) !== undefined,
  		open: (context, launch, params) => openTmuxInspector(context, launch, params.focus === true, client),
  		status: (context) => statusTmuxInspector(context, client),
---- a/pi-subagents/src/integrations/program-status.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/integrations/program-status.ts	2026-11-15 08:43:58
+--- a/pi-subagents/src/integrations/program-status.ts
++++ b/pi-subagents/src/integrations/program-status.ts
 @@ -184,7 +184,7 @@
  	return {
  		sessionStarted({ hasUI, mode }) {
@@ -416,8 +588,8 @@
  				process.on("SIGCONT", resend);
  				listeningForResume = true;
  			}
---- a/pi-subagents/src/intercom/native-supervisor-channel.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/intercom/native-supervisor-channel.ts	2026-11-15 08:43:42
+--- a/pi-subagents/src/intercom/native-supervisor-channel.ts
++++ b/pi-subagents/src/intercom/native-supervisor-channel.ts
 @@ -345,9 +345,9 @@
  	}
  }
@@ -492,8 +664,8 @@
  					return;
  				}
  				watchExistingRequestDirs();
---- a/pi-subagents/src/missions/workflow-state.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/missions/workflow-state.ts	2026-11-15 08:39:23
+--- a/pi-subagents/src/missions/workflow-state.ts
++++ b/pi-subagents/src/missions/workflow-state.ts
 @@ -63,15 +63,6 @@
  	}
  }
@@ -518,9 +690,9 @@
  	return undefined;
  }
  
---- a/pi-subagents/src/runs/background/async-execution.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/async-execution.ts	2026-11-15 08:44:36
-@@ -526,7 +526,7 @@
+--- a/pi-subagents/src/runs/background/async-execution.ts
++++ b/pi-subagents/src/runs/background/async-execution.ts
+@@ -528,7 +528,7 @@
  
  function writeRunnerStartupControl(filePath: string, payload: { action: "ack" | "confirm" | "proceed"; token: string }): void {
  	// Delegate to the shared atomic JSON writer (temp file + rename, retrying
@@ -529,14 +701,14 @@
  	// on failure), so the startup handshake gets the same locking resilience as
  	// every other async control/result file. This is exercised by
  	// test/unit/atomic-json.test.ts.
---- a/pi-subagents/src/runs/background/async-retention.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/async-retention.ts	2026-11-15 08:39:23
+--- a/pi-subagents/src/runs/background/async-retention.ts
++++ b/pi-subagents/src/runs/background/async-retention.ts
 @@ -1,4 +1,3 @@
 -import { execFile } from "node:child_process";
  import * as fs from "node:fs";
  import * as os from "node:os";
  import * as path from "node:path";
-@@ -374,15 +373,6 @@
+@@ -415,20 +414,6 @@
  		} catch {
  			return undefined;
  		}
@@ -544,16 +716,21 @@
 -	if (process.platform === "win32") {
 -		// PowerShell takes ~0.5 s to start; a synchronous spawn would freeze the TUI.
 -		const started = await new Promise<string>((resolve) => {
--			execFile("powershell.exe", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate`], { encoding: "utf-8", windowsHide: true, timeout: 5_000 }, (error, stdout) => {
--				resolve(error ? "" : stdout.trim());
--			});
+-			// Node throws instead of calling back when the executable cannot be spawned at all (spawn UNKNOWN when policy blocks PowerShell).
+-			try {
+-				execFile("powershell.exe", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate`], { encoding: "utf-8", windowsHide: true, timeout: 5_000 }, (error, stdout) => {
+-					resolve(error ? "" : stdout.trim());
+-				});
+-			} catch {
+-				resolve("");
+-			}
 -		});
 -		return started ? `win:${started}` : undefined;
  	}
  	return undefined;
  }
---- a/pi-subagents/src/runs/background/control-channel.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/control-channel.ts	2026-11-15 08:44:36
+--- a/pi-subagents/src/runs/background/control-channel.ts
++++ b/pi-subagents/src/runs/background/control-channel.ts
 @@ -3,9 +3,8 @@
   *
   * Background runs use a detached runner process. Unix detaches it from the parent process.
@@ -575,8 +752,8 @@
  	const repeatedScanErrors = new Map<string, { suppressed: number; since: number }>();
  	let scanFailed = false;
  	const reportScan = (error: unknown): void => {
---- a/pi-subagents/src/runs/background/index-segment.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/index-segment.ts	2026-11-15 08:43:58
+--- a/pi-subagents/src/runs/background/index-segment.ts
++++ b/pi-subagents/src/runs/background/index-segment.ts
 @@ -8,12 +8,10 @@
   * resolve the same index without persisting a separate lookup table.
   *
@@ -608,8 +785,8 @@
  		if (Buffer.byteLength(encoded, "utf-8") > maxBytes) return undefined;
  		return encoded;
  	} catch {
---- a/pi-subagents/src/runs/background/owned-process-tree.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/owned-process-tree.ts	2026-11-15 08:43:58
+--- a/pi-subagents/src/runs/background/owned-process-tree.ts
++++ b/pi-subagents/src/runs/background/owned-process-tree.ts
 @@ -93,16 +93,11 @@
  	options: { termGraceMs?: number; killVerifyMs?: number } = {},
  ): OwnedProcessTreeController {
@@ -628,8 +805,8 @@
  			const detached = knownDetachedDescendants(pid);
  			const term = signalProcess(target, "SIGTERM");
  			if (term !== "sent" && term !== "absent") {
---- a/pi-subagents/src/runs/background/scheduled-runs.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/scheduled-runs.ts	2026-11-15 08:39:53
+--- a/pi-subagents/src/runs/background/scheduled-runs.ts
++++ b/pi-subagents/src/runs/background/scheduled-runs.ts
 @@ -168,16 +168,7 @@
  }
  
@@ -685,9 +862,9 @@
  					const owned = fs.fstatSync(lock, { bigint: true });
  					const current = fs.lstatSync(lockPath, { bigint: true });
  					if (owned.ino !== 0n && owned.dev === current.dev && owned.ino === current.ino) fs.rmSync(lockPath);
---- a/pi-subagents/src/runs/background/stale-run-reconciler.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/stale-run-reconciler.ts	2026-11-15 08:44:36
-@@ -474,7 +474,7 @@
+--- a/pi-subagents/src/runs/background/stale-run-reconciler.ts
++++ b/pi-subagents/src/runs/background/stale-run-reconciler.ts
+@@ -473,7 +473,7 @@
  export function checkRecordedPidLiveness(recorded: RecordedPid, observation: RecordedPidObservation = { observedScope: currentPidNamespaceScope(), observedBootId: currentBootId() }): PidLiveness {
  	const { observedScope, observedBootId } = observation;
  	if (recorded.pidNamespaceScope === observedScope && recorded.bootId && observedBootId && recorded.bootId !== observedBootId) return "dead";
@@ -696,9 +873,9 @@
  	const scopeMismatch = recorded.pidNamespaceScope !== undefined && recorded.pidNamespaceScope !== observedScope;
  	// A local zombie is evidence about this pid only when its namespace is known to match.
  	const scopeVerified = recorded.pidNamespaceScope !== undefined && recorded.pidNamespaceScope === observedScope;
---- a/pi-subagents/src/runs/background/subagent-runner.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/background/subagent-runner.ts	2026-11-15 08:45:29
-@@ -324,7 +324,7 @@
+--- a/pi-subagents/src/runs/background/subagent-runner.ts
++++ b/pi-subagents/src/runs/background/subagent-runner.ts
+@@ -326,7 +326,7 @@
  	return errors;
  }
  
@@ -707,7 +884,7 @@
  const DEFAULT_MAX_ASYNC_EVENTS_BYTES = 50 * 1024 * 1024;
  const ASYNC_EVENTS_MAX_BYTES_ENV = "PI_SUBAGENT_ASYNC_EVENTS_MAX_BYTES";
  const TRUNCATED_EVENT_TYPE = "subagent.events.truncated";
-@@ -547,7 +547,7 @@
+@@ -540,7 +540,7 @@
  
  function createShareLink(htmlPath: string): { shareUrl: string; gistUrl: string } | { error: string } {
  	try {
@@ -716,7 +893,7 @@
  		if (auth.status !== 0) {
  			return { error: "GitHub CLI is not logged in. Run 'gh auth login' first." };
  		}
-@@ -556,7 +556,7 @@
+@@ -549,7 +549,7 @@
  	}
  
  	try {
@@ -725,7 +902,7 @@
  		if (result.status !== 0) {
  			const err = (result.stderr || "").trim() || "Failed to create gist.";
  			return { error: err };
-@@ -3488,7 +3488,7 @@
+@@ -3507,7 +3507,7 @@
  	};
  	process.on(ASYNC_INTERRUPT_SIGNAL, interruptRunner);
  	// Portable control inbox: the parent drops control request files here when
@@ -734,9 +911,9 @@
  	// live child. Interrupts still route into the same graceful interruptRunner().
  	const disposeControlInbox = watchAsyncControlInbox(asyncDir, {
  		onInterrupt: interruptRunner,
---- a/pi-subagents/src/runs/foreground/subagent-executor.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/foreground/subagent-executor.ts	2026-11-15 08:45:29
-@@ -5856,7 +5856,7 @@
+--- a/pi-subagents/src/runs/foreground/subagent-executor.ts
++++ b/pi-subagents/src/runs/foreground/subagent-executor.ts
+@@ -5919,7 +5919,7 @@
  					} catch (error) {
  						// The event log is a journal, not workflow truth. Callers append from
  						// inside run-result handling, so losing an entry to a full disk or to a
@@ -745,8 +922,8 @@
  						console.error(`Failed to append async workflow event '${eventsPath}':`, error);
  					}
  				};
---- a/pi-subagents/src/runs/shared/acceptance.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/acceptance.ts	2026-11-15 08:42:53
+--- a/pi-subagents/src/runs/shared/acceptance.ts
++++ b/pi-subagents/src/runs/shared/acceptance.ts
 @@ -1097,7 +1097,7 @@
  }
  
@@ -844,8 +1021,8 @@
  		});
  		const finish = (result: Omit<AcceptanceVerifyResult, "id" | "command" | "cwd" | "durationMs">) => {
  			if (settled) return;
---- a/pi-subagents/src/runs/shared/background-process-options.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/background-process-options.ts	2026-11-15 08:31:24
+--- a/pi-subagents/src/runs/shared/background-process-options.ts
++++ b/pi-subagents/src/runs/shared/background-process-options.ts
 @@ -1,9 +1,7 @@
 -export function backgroundProcessOptions(platform: NodeJS.Platform = process.platform): {
 +export function backgroundProcessOptions(): {
@@ -858,8 +1035,8 @@
 +		detached: true,
  	};
  }
---- a/pi-subagents/src/runs/shared/claude-code-adapter.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/claude-code-adapter.ts	2026-11-15 08:40:59
+--- a/pi-subagents/src/runs/shared/claude-code-adapter.ts
++++ b/pi-subagents/src/runs/shared/claude-code-adapter.ts
 @@ -18,7 +18,6 @@
  export const CLAUDE_CODE_ENV_ALLOWLIST = [
  	"PATH",
@@ -868,8 +1045,8 @@
  	"USER",
  	"LOGNAME",
  	"TMPDIR",
---- a/pi-subagents/src/runs/shared/codex-exec-adapter.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/codex-exec-adapter.ts	2026-11-15 08:40:59
+--- a/pi-subagents/src/runs/shared/codex-exec-adapter.ts
++++ b/pi-subagents/src/runs/shared/codex-exec-adapter.ts
 @@ -11,7 +11,6 @@
  export const CODEX_EXEC_ENV_ALLOWLIST = [
  	"PATH",
@@ -878,8 +1055,8 @@
  	"CODEX_HOME",
  	"CODEX_API_KEY",
  	"OPENAI_API_KEY",
---- a/pi-subagents/src/runs/shared/cursor-agent-adapter.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/cursor-agent-adapter.ts	2026-11-15 08:40:59
+--- a/pi-subagents/src/runs/shared/cursor-agent-adapter.ts
++++ b/pi-subagents/src/runs/shared/cursor-agent-adapter.ts
 @@ -11,7 +11,6 @@
  export const CURSOR_AGENT_ENV_ALLOWLIST = [
  	"PATH",
@@ -888,8 +1065,8 @@
  	"CURSOR_API_KEY",
  	"HTTP_PROXY",
  	"HTTPS_PROXY",
---- a/pi-subagents/src/runs/shared/external-cli-preflight.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/external-cli-preflight.ts	2026-11-15 08:44:48
+--- a/pi-subagents/src/runs/shared/external-cli-preflight.ts
++++ b/pi-subagents/src/runs/shared/external-cli-preflight.ts
 @@ -1,7 +1,6 @@
  import { spawnSync } from "node:child_process";
  import * as fs from "node:fs";
@@ -993,8 +1170,8 @@
  	});
  	if (result.error) throw new Error(`External CLI ${label} preflight failed: ${result.error.message}`, { cause: result.error });
  	if (result.status !== 0) throw new Error(`External CLI ${label} preflight exited with code ${result.status}: ${(result.stderr || result.stdout).trim()}`);
---- a/pi-subagents/src/runs/shared/external-cli-runner.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/external-cli-runner.ts	2026-11-15 08:42:44
+--- a/pi-subagents/src/runs/shared/external-cli-runner.ts
++++ b/pi-subagents/src/runs/shared/external-cli-runner.ts
 @@ -11,7 +11,6 @@
  import {
  	invalidateExternalCliPreflight,
@@ -1045,8 +1222,8 @@
  					? `Process-tree cleanup failed: ${treeProof.reason}.`
  					: undefined;
  				const error = stopped
---- a/pi-subagents/src/runs/shared/git-environment.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/git-environment.ts	2026-11-15 08:44:36
+--- a/pi-subagents/src/runs/shared/git-environment.ts
++++ b/pi-subagents/src/runs/shared/git-environment.ts
 @@ -18,9 +18,7 @@
  ]);
  
@@ -1058,8 +1235,8 @@
  }
  
  /** Remove inherited values that can route Git commands away from the child cwd. */
---- a/pi-subagents/src/runs/shared/herdr-connection.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/herdr-connection.ts	2026-11-15 08:41:23
+--- a/pi-subagents/src/runs/shared/herdr-connection.ts
++++ b/pi-subagents/src/runs/shared/herdr-connection.ts
 @@ -11,7 +11,7 @@
  const SUBSCRIPTION_ACK_TIMEOUT_MS = 15_000;
  export const HERDR_REMOTE_PATH = "$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
@@ -1069,8 +1246,8 @@
  export function herdrSshArgs(source: NodeJS.ProcessEnv = process.env): string[] { return [...HERDR_SSH_BASE, ...(source.SSH_AUTH_SOCK ? ["-o", `IdentityAgent=${source.SSH_AUTH_SOCK}`] : [])]; }
  
  export interface HerdrEndpoint { socket: string; session: string | null; version: string; protocol: number; compatible: boolean; running: boolean }
-@@ -33,16 +33,16 @@
- function canonicalHerdrSession(session: string | null | undefined): string | null { return session && session !== "default" ? session : null; }
+@@ -43,16 +43,16 @@
+ }
  function sshEnvCommand(session: string | undefined, command: string): string { const selected = canonicalHerdrSession(session), assignment = selected ? ` HERDR_SESSION=${shellQuoteRemote(selected)}` : ""; return `/usr/bin/env -u HERDR_SOCKET_PATH -u HERDR_SESSION${assignment} ${remoteShellCommand(command)}`; }
  
 -export function runHerdrRemoteCommand(machine: SshTarget, command: string, options: { sshBin?: string; env?: NodeJS.ProcessEnv; timeout?: number; maxBuffer?: number } = {}) { return spawnSync(options.sshBin ?? "ssh", [...herdrSshArgs(options.env), machine.target, command], { encoding: "utf8", env: hardenedSshEnv(options.env), timeout: options.timeout ?? 15_000, maxBuffer: options.maxBuffer ?? MAX_DISCOVERY_BYTES, windowsHide: true }); }
@@ -1089,7 +1266,7 @@
  		const stdout: Buffer[] = [], stderr: Buffer[] = [], maxBuffer = options.maxBuffer ?? MAX_DISCOVERY_BYTES; let stdoutBytes = 0, stderrBytes = 0, error: Error | undefined, settled = false, escalation: NodeJS.Timeout | undefined;
  		const finish = (status: number | null, spawnError = error) => { if (settled) return; settled = true; clearTimeout(timer); if (escalation) clearTimeout(escalation); resolve({ status, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8"), ...(spawnError ? { error: spawnError } : {}) }); };
  		const terminate = () => { child.kill("SIGTERM"); escalation ??= setTimeout(() => { if (!settled) { child.kill("SIGKILL"); finish(child.exitCode ?? null); } }, 1_000); escalation.unref?.(); };
-@@ -130,7 +130,7 @@
+@@ -140,7 +140,7 @@
  		if (!path.posix.isAbsolute(remotePath)) throw new Error("Remote socket path must be absolute.");
  		const local = path.join(dir, `${name}.sock`);
  		// Some sshd policies drop sessions that run no command (`ssh -N`). The remote command reads the open stdin pipe, so it ends on EOF when the connection closes; a non-tty `sleep` would outlive the forwarder.
@@ -1098,7 +1275,7 @@
  		const stop = async () => { await terminateChild(child); children.delete(child); try { fs.rmSync(local, { force: true }); } catch {} };
  		try { await waitForSocket(local, child); } catch (error) { await stop(); throw error; }
  		return { socketPath: local, close: stop };
-@@ -144,7 +144,6 @@
+@@ -154,7 +154,6 @@
  }
  
  export async function connectHerdrMachine(machine: HerdrMachineReference, options: { sshBin?: string; env?: NodeJS.ProcessEnv } = {}): Promise<HerdrForwardedConnection> {
@@ -1106,25 +1283,34 @@
  	const endpoint = await discoverHerdrEndpoint(machine, options);
  	const sockets = sshMachineAccess(machine, options).openSockets();
  	const primary = await sockets.forwardRemoteSocket(endpoint.socket, "herdr").catch(async (error) => { await sockets.close(); throw error; });
---- a/pi-subagents/src/runs/shared/herdr-machine.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/herdr-machine.ts	2026-11-15 08:41:23
-@@ -127,7 +127,6 @@
- 		encoding: "utf-8",
- 		maxBuffer: MAX_HERDR_MACHINE_LIST_BYTES,
- 		timeout: HERDR_MACHINE_LIST_TIMEOUT_MS,
--		windowsHide: true,
- 	});
- 	if (result.error) {
- 		const code = (result.error as NodeJS.ErrnoException).code;
-@@ -286,7 +285,6 @@
+--- a/pi-subagents/src/runs/shared/herdr-machine.ts
++++ b/pi-subagents/src/runs/shared/herdr-machine.ts
+@@ -127,7 +127,7 @@
+ }
+ 
+ function runLocalHerdr(bin: string, args: string[], env: NodeJS.ProcessEnv, notFound: string): string {
+-	const result = spawnSync(bin, args, { env, encoding: "utf-8", maxBuffer: MAX_HERDR_MACHINE_LIST_BYTES, timeout: HERDR_MACHINE_LIST_TIMEOUT_MS, windowsHide: true });
++	const result = spawnSync(bin, args, { env, encoding: "utf-8", maxBuffer: MAX_HERDR_MACHINE_LIST_BYTES, timeout: HERDR_MACHINE_LIST_TIMEOUT_MS });
+ 	if (result.error) throw new Error((result.error as NodeJS.ErrnoException).code === "ENOENT" ? notFound : `Failed to run herdr ${args.join(" ")}: ${result.error.message}`, { cause: result.error });
+ 	if (result.status !== 0) throw new Error(`herdr ${args.join(" ")} exited with code ${result.status}: ${(result.stderr || result.stdout).trim().slice(0, 512)}`);
+ 	return result.stdout;
+@@ -254,7 +254,6 @@
+ 
+ /** Resolves `machine: "local"` inside a Herdr pane: records the server drawing this Pi (confirmed to know this pane) and the real launch directory. */
+ function resolveHerdrLocalPlacement(input: { cwd: string; stepCwd?: string; env: NodeJS.ProcessEnv; herdrBin?: string }): HerdrLocalMachineReference {
+-	if (process.platform === "win32") throw new Error("Machine 'local' runs the child in a Herdr pane, which is not supported on Windows.");
+ 	const env = input.env, paneId = env.HERDR_PANE_ID!.trim(), bin = input.herdrBin ?? env.HERDR_BIN ?? "herdr", notFound = `Machine 'local' needs the Herdr CLI, but '${bin}' was not found on PATH.`;
+ 	let endpoint: ReturnType<typeof parseHerdrEndpoint>;
+ 	try { endpoint = parseHerdrEndpoint(runLocalHerdr(bin, ["status", "server", "--json"], env, notFound), env.HERDR_SESSION); } catch (error) { throw new Error(`Machine 'local' could not confirm this pane's Herdr server: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
+@@ -301,7 +300,6 @@
  	if (rex) {
- 		if (input.runnerType !== undefined && input.runnerType !== "pi") return `Agent '${input.agentName}' requested machine '${name}', but Rex supports native Pi children only. Remove the machine or use a native Pi agent.`;
+ 		if (input.runnerType !== undefined && input.runnerType !== "pi") return `Agent '${input.agentName}' requested machine '${name}', but ${local ? "machine 'local' runs" : "Rex supports"} native Pi children only. Remove the machine or use a native Pi agent.`;
  		if (input.worktree === true) return `Agent '${input.agentName}' requested machine '${name}', but managed worktrees cannot be combined with machine placement.`;
--		if (process.platform === "win32") return `Machine '${name}' runs the child in a Rex pane, which is not supported on Windows.`;
+-		if (process.platform === "win32") return `Machine '${name}' runs the child in ${local ? "a Herdr or Rex pane" : "a Rex pane"}, which is not supported on Windows.`;
  		return undefined;
  	}
  	if (input.runnerType !== undefined && input.runnerType !== "pi" && input.runnerType !== "external-cli") {
-@@ -296,7 +294,6 @@
+@@ -311,7 +309,6 @@
  		return `Agent '${input.agentName}' requested machine '${input.machine}', but generic external-cli commands cannot be remote-wrapped safely. Use claude-code, claude-code-writer, codex-exec, codex-exec-writer, cursor-agent, or cursor-agent-writer.`;
  	}
  	if (input.worktree === true) return `Agent '${input.agentName}' requested machine '${input.machine}', but managed worktrees are local git operations and cannot be combined with a Herdr saved machine.`;
@@ -1132,19 +1318,19 @@
  	return undefined;
  }
  
---- a/pi-subagents/src/runs/shared/local-machine-access.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/local-machine-access.ts	2026-11-15 08:31:07
-@@ -19,7 +19,7 @@
+--- a/pi-subagents/src/runs/shared/local-machine-access.ts
++++ b/pi-subagents/src/runs/shared/local-machine-access.ts
+@@ -22,7 +22,7 @@
  	return {
- 		shellCommand: remoteShellCommand,
+ 		shellCommand: shellScriptCommand,
  		run(command, limits = {}) {
 -			const spawned = spawnSync("/bin/sh", ["-c", command], { encoding: "utf8", env, timeout: limits.timeout ?? DEFAULT_TIMEOUT_MS, maxBuffer: limits.maxBuffer ?? DEFAULT_MAX_BUFFER, windowsHide: true });
 +			const spawned = spawnSync("/bin/sh", ["-c", command], { encoding: "utf8", env, timeout: limits.timeout ?? DEFAULT_TIMEOUT_MS, maxBuffer: limits.maxBuffer ?? DEFAULT_MAX_BUFFER });
  			const result: PlacementCommandResult = { status: spawned.status, stdout: spawned.stdout ?? "", stderr: spawned.stderr ?? "" };
  			if (spawned.error) result.error = spawned.error;
  			return result;
---- a/pi-subagents/src/runs/shared/mutation-evidence.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/mutation-evidence.ts	2026-11-15 08:31:07
+--- a/pi-subagents/src/runs/shared/mutation-evidence.ts
++++ b/pi-subagents/src/runs/shared/mutation-evidence.ts
 @@ -16,14 +16,14 @@
  }
  
@@ -1162,7 +1348,7 @@
  }
  
  /** Yields to the event loop every 2 MiB so hashing a large diff does not stall other work. */
-@@ -53,7 +53,7 @@
+@@ -61,7 +61,7 @@
  	const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-tracked-diff-"));
  	const diffPath = path.join(tempDir, "diff.patch");
  	try {
@@ -1171,8 +1357,8 @@
  		const hash = createHash("sha256");
  		const buffer = Buffer.allocUnsafe(64 * 1024);
  		const fd = fs.openSync(diffPath, "r");
---- a/pi-subagents/src/runs/shared/orca-progress-tabs.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/orca-progress-tabs.ts	2026-11-15 08:42:21
+--- a/pi-subagents/src/runs/shared/orca-progress-tabs.ts
++++ b/pi-subagents/src/runs/shared/orca-progress-tabs.ts
 @@ -33,7 +33,7 @@
  	"function updateManifest(state,stdout=''){if(manifest==='-')return;try{const payload=JSON.parse(fs.readFileSync(manifest,'utf8'));payload.state=state;payload.updatedAt=new Date().toISOString();const raw=stdout.trim();if(raw){try{payload.orca=JSON.parse(raw)}catch{payload.orcaRaw=raw.slice(0,4096)}}fs.writeFileSync(manifest,JSON.stringify(payload,null,2)+'\\n')}catch{}}",
  	"function start(){",
@@ -1238,8 +1424,8 @@
  			env: input.env ?? process.env,
  		});
  		watchdog.once("close", (code) => {
---- a/pi-subagents/src/runs/shared/pi-spawn.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/pi-spawn.ts	2026-11-15 08:43:26
+--- a/pi-subagents/src/runs/shared/pi-spawn.ts
++++ b/pi-subagents/src/runs/shared/pi-spawn.ts
 @@ -78,7 +78,6 @@
  }
  
@@ -1286,9 +1472,9 @@
 -
  	return { command: "pi", args };
  }
---- a/pi-subagents/src/runs/shared/rex-machine.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/rex-machine.ts	2026-11-15 08:41:23
-@@ -44,10 +44,9 @@
+--- a/pi-subagents/src/runs/shared/rex-machine.ts
++++ b/pi-subagents/src/runs/shared/rex-machine.ts
+@@ -46,10 +46,9 @@
   * launch directory. `stepCwd` is absolute, `~`, or relative to the parent's launch directory `cwd`.
   */
  export function resolveRexLocalPlacement(input: { cwd: string; stepCwd?: string; env?: NodeJS.ProcessEnv }): RexLocalMachineReference {
@@ -1300,8 +1486,8 @@
  	if (result.error) throw new Error(`Could not ask Rex about this session: ${result.error.message}`, { cause: result.error });
  	if (result.status === REX_EXIT_GONE) throw new Error(`Machine 'local' needs this Pi's Rex session, but the Rex server does not know session ${session}.`);
  	if (result.status === REX_EXIT_UNREACHABLE) throw new Error("Machine 'local' needs the Rex server, but it is unreachable.");
---- a/pi-subagents/src/runs/shared/session-lease.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/session-lease.ts	2026-11-15 08:39:23
+--- a/pi-subagents/src/runs/shared/session-lease.ts
++++ b/pi-subagents/src/runs/shared/session-lease.ts
 @@ -99,8 +99,7 @@
  
  export function canonicalSessionId(sessionFile: string): string {
@@ -1312,8 +1498,8 @@
  }
  
  export function sessionLeaseDir(sessionFile: string, rootDir = SESSION_LEASES_DIR): string {
---- a/pi-subagents/src/runs/shared/single-output.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/single-output.ts	2026-11-15 08:40:14
+--- a/pi-subagents/src/runs/shared/single-output.ts
++++ b/pi-subagents/src/runs/shared/single-output.ts
 @@ -47,7 +47,6 @@
  ): string | undefined {
  	if (!messages?.length || !outputPath) return undefined;
@@ -1332,8 +1518,8 @@
  			content = args.content;
  		}
  	}
---- a/pi-subagents/src/runs/shared/subagent-prompt-runtime.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/subagent-prompt-runtime.ts	2026-11-15 08:40:59
+--- a/pi-subagents/src/runs/shared/subagent-prompt-runtime.ts
++++ b/pi-subagents/src/runs/shared/subagent-prompt-runtime.ts
 @@ -134,10 +134,10 @@
  }
  
@@ -1347,8 +1533,8 @@
  			? path.join(home ?? "~", filePath.slice(2))
  			: filePath;
  }
---- a/pi-subagents/src/runs/shared/worktree-cleanup-apply.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/worktree-cleanup-apply.ts	2026-11-15 08:31:07
+--- a/pi-subagents/src/runs/shared/worktree-cleanup-apply.ts
++++ b/pi-subagents/src/runs/shared/worktree-cleanup-apply.ts
 @@ -123,7 +123,7 @@
  							const journalEntry: CleanupReceipt["entries"][number] = { path: entry.path, branch: entry.branch, state: "removing", reason: "removal prepared; outcome not yet recorded" };
  							receipt.entries.push(journalEntry);
@@ -1358,8 +1544,8 @@
  							if (removed.status !== 0) throw new Error(removed.error?.message || removed.stderr.trim() || "git worktree remove failed");
  							journalEntry.state = "removed";
  							journalEntry.reason = "worktree removed; local branch retained";
---- a/pi-subagents/src/runs/shared/worktree-cleanup-plan.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/worktree-cleanup-plan.ts	2026-11-15 08:40:19
+--- a/pi-subagents/src/runs/shared/worktree-cleanup-plan.ts
++++ b/pi-subagents/src/runs/shared/worktree-cleanup-plan.ts
 @@ -136,7 +136,7 @@
  
  function runGit(cwd: string, args: string[]): GitResult {
@@ -1395,8 +1581,8 @@
  }
  
  function resolveExistingPath(candidate: string): string {
---- a/pi-subagents/src/runs/shared/worktree-lock.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/worktree-lock.ts	2026-11-15 08:31:07
+--- a/pi-subagents/src/runs/shared/worktree-lock.ts
++++ b/pi-subagents/src/runs/shared/worktree-lock.ts
 @@ -13,7 +13,7 @@
  }
  
@@ -1406,8 +1592,8 @@
  	if (git.status !== 0) throw new Error(git.error?.message || git.stderr.trim() || "Cannot resolve Git common directory.");
  	const lockPath = path.join(fs.realpathSync(git.stdout.trim()), "pi-subagents-worktree.lock");
  	const deadline = Date.now() + (options.waitMs ?? 2_000);
---- a/pi-subagents/src/runs/shared/worktree-setup-command.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/worktree-setup-command.ts	2026-11-15 08:39:43
+--- a/pi-subagents/src/runs/shared/worktree-setup-command.ts
++++ b/pi-subagents/src/runs/shared/worktree-setup-command.ts
 @@ -3,23 +3,7 @@
  import type { ProcessTreeTerminal } from "../../shared/types.ts";
  
@@ -1453,8 +1639,8 @@
  	const tree = child.pid === undefined ? undefined : createOwnedProcessTreeController(child.pid);
  	let termination: Promise<ProcessTreeTerminal> | undefined;
  	let directSettled = false;
---- a/pi-subagents/src/runs/shared/worktree.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/runs/shared/worktree.ts	2026-11-15 08:41:33
+--- a/pi-subagents/src/runs/shared/worktree.ts
++++ b/pi-subagents/src/runs/shared/worktree.ts
 @@ -18,8 +18,7 @@
  const WORKTREE_NAMING_LABEL_MAX_BYTES = 256;
  const WORKTREE_NAMING_BRANCH_MAX_BYTES = 256;
@@ -1465,7 +1651,7 @@
  export const MACHINE_DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--line-prefix=", "--no-relative"] as const;
  const MACHINE_PATCH_OPTIONS = [...MACHINE_DIFF_OPTIONS, "--binary"] as const;
  const PATCH_VALIDATION_OPTIONS = ["apply", "--check", "--cached", "--reverse", "--binary", "--whitespace=nowarn"] as const;
-@@ -278,7 +277,7 @@
+@@ -266,7 +265,7 @@
  }
  
  function runGit(cwd: string, args: string[], env?: NodeJS.ProcessEnv): GitResult {
@@ -1474,7 +1660,7 @@
  	return {
  		stdout: result.stdout ?? "",
  		stderr: result.stderr ?? "",
-@@ -586,10 +585,9 @@
+@@ -577,10 +576,9 @@
  
  function runWorktrunk(args: string[], cwd?: string): WorktreeCommandResult {
  	try {
@@ -1486,7 +1672,7 @@
  			shell: false,
  			maxBuffer: WORKTREE_COMMAND_OUTPUT_MAX_BYTES,
  		});
-@@ -643,10 +641,10 @@
+@@ -634,10 +632,10 @@
  	let reason: string | undefined;
  	try {
  		const probeExitCodes = Array.from({ length: 256 }, (_, code) => code);
@@ -1499,7 +1685,7 @@
  			const missing = ["--create", "--base", "--no-cd", "--no-hooks", "--format"].filter((flag) => !`${help.stdout}\n${help.stderr}`.includes(flag));
  			if (help.status !== 0 || missing.length) reason = `Worktrunk switch capability unavailable: ${missing.join(", ")}`;
  		}
-@@ -788,7 +786,7 @@
+@@ -779,7 +777,7 @@
  			if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
  			throw error;
  		}
@@ -1508,7 +1694,7 @@
  		if (!fs.lstatSync(nodeModulesLinkPath).isSymbolicLink()
  			|| fs.realpathSync.native(nodeModulesLinkPath) !== sourceRealPath) {
  			throw new Error("created link does not resolve to the source node_modules");
-@@ -1022,7 +1020,7 @@
+@@ -1013,7 +1011,7 @@
  	const naming = buildWorktreeNaming({ runId, index, agent: agents?.[index], label: labels?.[index], task: tasks?.[index], branchPrefix });
  	const args = ["-C", toplevel, "switch", "--create", naming.requestedBranch, "--base", baseCommit, "--no-cd", "--no-hooks", "--format", "json"];
  	tx.attempt(index, naming.requestedBranch);
@@ -1517,8 +1703,8 @@
  	tx.progress.phase = "validation";
  	try {
  		const output = parseWorktrunkSwitchOutput(result.stdout);
---- a/pi-subagents/src/shared/accessible-dir.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/accessible-dir.ts	2026-11-15 08:40:09
+--- a/pi-subagents/src/shared/accessible-dir.ts
++++ b/pi-subagents/src/shared/accessible-dir.ts
 @@ -14,7 +14,7 @@
  export function ensureAccessibleDir(dirPath: string, options: AccessibleDirOptions = {}): string {
  	const fsImpl = options.fs ?? fs;
@@ -1528,8 +1714,8 @@
  	// Runs synchronously at extension registration. The full ladder would block
  	// every Pi start for ~7.9 s on a directory with broken ACLs before reaching
  	// the pid fallback, so only its first steps (85 ms per operation) are used here.
---- a/pi-subagents/src/shared/atomic-json.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/atomic-json.ts	2026-11-15 08:40:09
+--- a/pi-subagents/src/shared/atomic-json.ts
++++ b/pi-subagents/src/shared/atomic-json.ts
 @@ -46,7 +46,7 @@
  	const pid = options.pid ?? process.pid;
  	const random = options.random ?? Math.random;
@@ -1539,8 +1725,8 @@
  	const retryDirectoryErrors = options.retryDirectoryErrors ?? retryRenameErrors;
  	const ignoreCleanupErrorAfterSuccess = options.ignoreCleanupErrorAfterSuccess ?? false;
  	const retryDelaysMs = options.retryDelaysMs ?? DEFAULT_FILE_SYSTEM_RETRY_DELAYS_MS;
---- a/pi-subagents/src/shared/file-system-retry.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/file-system-retry.ts	2026-11-15 08:40:09
+--- a/pi-subagents/src/shared/file-system-retry.ts
++++ b/pi-subagents/src/shared/file-system-retry.ts
 @@ -57,7 +57,7 @@
  	if (WAIT_VIEW) {
  		try {
@@ -1550,8 +1736,8 @@
  			Atomics.wait(WAIT_VIEW, 0, 0, delayMs);
  			return;
  		} catch {
---- a/pi-subagents/src/shared/node-executable.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/node-executable.ts	2026-11-15 08:40:09
+--- a/pi-subagents/src/shared/node-executable.ts
++++ b/pi-subagents/src/shared/node-executable.ts
 @@ -8,7 +8,7 @@
  
  function canUseNodeExecutable(execPath: string): boolean {
@@ -1568,9 +1754,9 @@
 -	return process.platform === "win32" ? "node.exe" : "node";
 +	return "node";
  }
---- a/pi-subagents/src/shared/types.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/types.ts	2026-11-15 08:44:36
-@@ -657,12 +657,6 @@
+--- a/pi-subagents/src/shared/types.ts
++++ b/pi-subagents/src/shared/types.ts
+@@ -665,12 +665,6 @@
  		verifiedAt: number;
  	}
  	| {
@@ -1583,7 +1769,7 @@
  		state: "unknown";
  		reason: "unsupported-platform" | "signal-failed" | "verification-failed";
  		diagnostic?: string;
-@@ -2901,7 +2895,7 @@
+@@ -2952,7 +2946,7 @@
  		// Fall through to home-directory-based scoping.
  	}
  
@@ -1592,8 +1778,8 @@
  	if (homedir) return `home-${sanitizeTempScopeSegment(homedir)}`;
  
  	const resolveHomedir = options && Object.hasOwn(options, "homedir")
---- a/pi-subagents/src/shared/utils.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/utils.ts	2026-11-15 08:44:36
+--- a/pi-subagents/src/shared/utils.ts
++++ b/pi-subagents/src/shared/utils.ts
 @@ -19,7 +19,7 @@
  	watchPath: string,
  	nativeRealpath: (filePath: string) => string = fs.realpathSync.native,
@@ -1615,8 +1801,8 @@
  	return configured || path.join(home, getConfigDirName(), "agent");
  }
  
---- a/pi-subagents/src/shared/watch-strategy.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/shared/watch-strategy.ts	2026-11-15 08:43:58
+--- a/pi-subagents/src/shared/watch-strategy.ts
++++ b/pi-subagents/src/shared/watch-strategy.ts
 @@ -7,6 +7,5 @@
  	| "child-steering-inbox";
  
@@ -1624,9 +1810,9 @@
 -	if (_purpose === "retained-nested-route-tracker" && platform === "win32") return false;
  	return platform !== "darwin";
  }
---- a/pi-subagents/src/tui/fleet.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/tui/fleet.ts	2026-11-15 08:44:36
-@@ -808,7 +808,7 @@
+--- a/pi-subagents/src/tui/fleet.ts
++++ b/pi-subagents/src/tui/fleet.ts
+@@ -810,7 +810,7 @@
  function transcriptFingerprint(filePath: string): string {
  	try {
  		// ino and ctime catch a same-size, same-mtime replacement. Bigint keeps
@@ -1635,8 +1821,8 @@
  		const stat = fs.statSync(filePath, { bigint: true });
  		return `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
  	} catch {
---- a/pi-subagents/src/watchdog/change-signature.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/watchdog/change-signature.ts	2026-11-15 08:39:43
+--- a/pi-subagents/src/watchdog/change-signature.ts
++++ b/pi-subagents/src/watchdog/change-signature.ts
 @@ -40,7 +40,7 @@
  }
  
@@ -1663,8 +1849,8 @@
  	});
  	const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
  	if (result.status === 0 || errorCode === "ENOBUFS") return true;
---- a/pi-subagents/src/watchdog/diff-tool.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/watchdog/diff-tool.ts	2026-11-15 08:31:07
+--- a/pi-subagents/src/watchdog/diff-tool.ts
++++ b/pi-subagents/src/watchdog/diff-tool.ts
 @@ -21,7 +21,7 @@
  type WatchdogDiffParams = Static<typeof WatchdogDiffParams>;
  
@@ -1683,8 +1869,8 @@
  				resolve(error ? undefined : parseBaseline(stdout));
  			});
  		} catch {
---- a/pi-subagents/src/watchdog/lsp-diagnostics.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/watchdog/lsp-diagnostics.ts	2026-11-15 08:45:22
+--- a/pi-subagents/src/watchdog/lsp-diagnostics.ts
++++ b/pi-subagents/src/watchdog/lsp-diagnostics.ts
 @@ -88,7 +88,6 @@
  	try {
  		const stat = fs.statSync(filePath);
@@ -1727,8 +1913,8 @@
  	});
  	const client = new JsonRpcLspClient(child);
  	const remaining = () => Math.max(1, input.config.timeoutMs - (Date.now() - started));
---- a/pi-subagents/src/workflows/chat-progress.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/workflows/chat-progress.ts	2026-11-15 08:31:07
+--- a/pi-subagents/src/workflows/chat-progress.ts
++++ b/pi-subagents/src/workflows/chat-progress.ts
 @@ -27,7 +27,7 @@
  }
  
@@ -1738,8 +1924,8 @@
  	if (result.status !== 0) return undefined;
  	const output = result.stdout.trim();
  	return output || undefined;
---- a/pi-subagents/src/workflows/host-command.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/workflows/host-command.ts	2026-11-15 08:43:03
+--- a/pi-subagents/src/workflows/host-command.ts
++++ b/pi-subagents/src/workflows/host-command.ts
 @@ -2,10 +2,9 @@
  import { randomUUID } from "node:crypto";
  import * as fs from "node:fs";
@@ -1800,18 +1986,18 @@
  			const state = timedOut ? "timed-out" : stopped ? "stopped" : exitCode === 0 && !spawnError && !cleanupError ? "passed" : "failed";
  			const error = spawnError instanceof Error ? spawnError.message : spawnError ? String(spawnError) : cleanupError ? `Process-tree cleanup failed: ${cleanupError}.` : state === "timed-out" ? `Command timed out after ${input.params.timeoutMs}ms.` : state === "stopped" ? "Command stopped because the workflow was aborted." : state === "failed" ? `Command exited with code ${exitCode ?? "unknown"}.` : undefined;
  			try {
---- a/pi-subagents/src/workflows/workflow-script-worker.ts	2026-11-12 09:01:56
-+++ b/pi-subagents/src/workflows/workflow-script-worker.ts	2026-11-15 08:44:36
-@@ -19,7 +19,7 @@
- 		const acorn = realpathSync(acornPath);
- 		this.child = fork(WORKFLOW_PROCESS_URL, [acorn], {
+--- a/pi-subagents/src/workflows/workflow-script-worker.ts
++++ b/pi-subagents/src/workflows/workflow-script-worker.ts
+@@ -21,7 +21,7 @@
+ 		// from a file URL, so the flags below would arrive in the child's argv ahead of the script.
+ 		this.child = fork(fileURLToPath(WORKFLOW_PROCESS_URL), [acorn], {
  			// Under --permission, Node lets worker threads read everything under the process cwd, so the cwd must
 -			// hold only public files: acorn's own directory. It also never holds a caller's cwd open on Windows.
 +			// hold only public files: acorn's own directory.
  			cwd: dirname(acorn),
  			// No inherited execArgv or NODE_OPTIONS. Only the supervisor may create a worker.
  			execArgv: [
-@@ -28,7 +28,7 @@
+@@ -30,7 +30,7 @@
  				`--allow-fs-read=${realpathSync(fileURLToPath(WORKFLOW_WORKER_URL))}`,
  				`--allow-fs-read=${acorn}`,
  			],
@@ -1820,8 +2006,8 @@
  			stdio: ["ignore", "ignore", "pipe", "ipc"],
  		});
  		this.child.stderr!.on("data", (chunk: Buffer) => { this.stderr = (this.stderr + chunk.toString("utf8")).slice(-4096); });
---- a/pi-subagents/workflow-script-process.cjs	2026-11-12 09:01:56
-+++ b/pi-subagents/workflow-script-process.cjs	2026-11-15 08:44:36
+--- a/pi-subagents/workflow-script-process.cjs
++++ b/pi-subagents/workflow-script-process.cjs
 @@ -3,9 +3,8 @@
  const { Worker } = require("node:worker_threads");
  const { join } = require("node:path");
@@ -1833,141 +2019,3 @@
  }
  
  // Keep IPC on this thread: a busy workflow must not prevent parent-disconnect cleanup.
---- a/pi-devin-local/README.md	2026-11-15 07:35:38
-+++ b/pi-devin-local/README.md	2026-11-15 08:46:43
-@@ -31,8 +31,6 @@
- 3. Devin.app's bundled `devin` binary
- 4. `which devin`
- 
--On Windows, discovery checks the CLI installer and Devin Desktop locations, then uses `where.exe` to search PATH. Native executables and `.cmd`/`.bat` wrappers are supported, including paths with spaces. `DEVIN_CLI` takes precedence on every platform.
--
- ## Install
- 
- From npm (listed in the [package gallery](https://pi.dev/packages)):
---- a/pi-devin-local/src/cli.ts	2026-11-15 07:35:38
-+++ b/pi-devin-local/src/cli.ts	2026-11-15 08:46:43
-@@ -7,30 +7,15 @@
- const execFileAsync = promisify(execFile);
- 
- function candidateBins(): string[] {
--  const localAppData = process.env.LOCALAPPDATA ?? join(homedir(), "AppData/Local");
-   return [
-     // Explicit override always wins. Read lazily so a value set after module
-     // load (e.g. by the host process) is still honoured.
-     process.env.DEVIN_CLI,
--    ...(process.platform === "win32" ? [
--    // Official installer location (%LOCALAPPDATA%\devin\cli\bin\devin.exe)
--    join(localAppData, "devin/cli/bin/devin.exe"),
--    // Devin Desktop (Windsurf-based) bundled CLI, per-user install
--    join(localAppData, "Programs/Devin/resources/app/extensions/windsurf/devin/bin/devin.exe"),
--    // Devin Desktop bundled CLI, machine-wide install
--    process.env.ProgramFiles &&
--      join(process.env.ProgramFiles, "Devin/resources/app/extensions/windsurf/devin/bin/devin.exe"),
--    // Set by the official Windows installer when it completes normally.
--    process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "devin/bin/devin.exe"),
--    // Manual fallback for installs that could not finish while Devin was running.
--    join(homedir(), ".devin-cli/devin.exe"),
--    ] : [
-     join(homedir(), ".local/bin/devin"),
-     join(homedir(), ".devin/bin/devin"),
-     "/opt/homebrew/bin/devin",
-     "/usr/local/bin/devin",
-     "/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin",
--    ]),
-   ].filter((p): p is string => Boolean(p));
- }
- 
-@@ -65,24 +50,15 @@
- export async function whichDevin(): Promise<string | null> {
-   const known = findDevinBin();
-   if (known) return known;
--  // Windows has no `which`; use `where` and probe the returned paths directly.
--  const isWindows = process.platform === "win32";
--  const locator = isWindows ? "where.exe" : "/usr/bin/which";
--  const candidates = isWindows ? ["devin.exe", "devin.cmd", "devin"] : ["devin"];
--  for (const candidate of candidates) {
--    try {
--      const { stdout } = await execFileAsync(locator, [candidate], { timeout: 5_000 });
--      // `where` may return several lines; take the first existing one.
--      for (const line of stdout.split(/\r?\n/)) {
--        const path = line.trim();
--        if (path && isFile(path)) {
--          cachedBin = path;
--          return path;
--        }
--      }
--    } catch {
--      // not on PATH
-+  try {
-+    const { stdout } = await execFileAsync("/usr/bin/which", ["devin"], { timeout: 5_000 });
-+    const path = stdout.trim();
-+    if (path && isFile(path)) {
-+      cachedBin = path;
-+      return path;
-     }
-+  } catch {
-+    // not on PATH
-   }
-   return null;
- }
-@@ -98,18 +74,9 @@
-     );
-   }
- 
--  // Batch wrappers need cmd.exe. Quote paths with spaces, and reject shell
--  // expansion characters rather than interpreting them as part of a command.
--  const wrapper = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
--  if (wrapper && [bin, ...args].some((part) => /["%!\r\n]/.test(part))) {
--    throw new Error("Unsupported shell characters in Devin wrapper path or arguments. Set DEVIN_CLI to devin.exe.");
--  }
--  const executable = wrapper ? process.env.ComSpec || "cmd.exe" : bin;
--  const commandArgs = wrapper ? ["/d", "/s", "/c", `"${[bin, ...args].map((part) => `"${part}"`).join(" ")}"`] : args;
--
-   if (opts.inheritStdio) {
-     return await new Promise((resolve, reject) => {
--      const child = spawn(executable, commandArgs, { stdio: "inherit", windowsVerbatimArguments: wrapper });
-+      const child = spawn(bin, args, { stdio: "inherit" });
-       child.on("error", reject);
-       child.on("close", (code) => {
-         resolve({ stdout: "", stderr: "", code: code ?? 1 });
-@@ -118,10 +85,9 @@
-   }
- 
-   try {
--    const { stdout, stderr } = await execFileAsync(executable, commandArgs, {
-+    const { stdout, stderr } = await execFileAsync(bin, args, {
-       timeout: opts.timeoutMs ?? 30_000,
-       maxBuffer: 8 * 1024 * 1024,
--      windowsVerbatimArguments: wrapper,
-     });
-     return { stdout, stderr, code: 0 };
-   } catch (error) {
---- a/pi-devin-local/src/desktop-auth.ts	2026-11-15 07:35:38
-+++ b/pi-devin-local/src/desktop-auth.ts	2026-11-15 08:46:43
-@@ -28,12 +28,7 @@
-   const fallback =
-     process.platform === "darwin"
-       ? join(home, "Library/Application Support/Devin/User/globalStorage/state.vscdb")
--      : process.platform === "win32"
--        ? join(
--            process.env.APPDATA ?? join(home, "AppData/Roaming"),
--            "Devin/User/globalStorage/state.vscdb",
--          )
--        : join(home, ".config/Devin/User/globalStorage/state.vscdb");
-+      : join(home, ".config/Devin/User/globalStorage/state.vscdb");
-   return [fallback];
- }
- 
---- a/pi-devin-local/src/metadata.ts	2026-11-15 07:35:38
-+++ b/pi-devin-local/src/metadata.ts	2026-11-15 08:46:43
-@@ -64,9 +64,7 @@
-   const os =
-     process.platform === "darwin"
-       ? "darwin"
--      : process.platform === "win32"
--        ? "windows"
--        : "linux";
-+      : "linux";
-   return Buffer.concat([
-     encodeString(1, IDE_NAME),
-     encodeString(2, version),
