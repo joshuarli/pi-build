@@ -4,19 +4,16 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-Pi 1.10.0 is on `main` for `usr`'s direct-API `pi-codex-api` launcher,
-replacing 1.8.0, with pi-subagents 0.90.0 and locks for all three native
-targets. The macOS ARM64 lock, repeat build, extracted runtime, provider
-checks, and real-SDK launcher fixtures pass locally. The 1.8.0 release and
-`usr` pin remain active until a 1.10.0 release qualifies on every native
-target.
-
-**prepare locks** resolved every target with identical package versions and
-identical extension tarballs. Resume by running **release** with
-`profile=headless-usr` and `publish=false`. Verify the candidate archives with
-the applicable `usr` offline probes, run **release** with `publish=true`, and
-independently verify the published assets before updating `usr`'s pin and version
-surfaces. Do not activate a partial runtime update.
+Pi 1.10.0 is on `main`, with pi-subagents 0.90.0, for `usr`'s direct-API
+`pi-codex-api` launcher and Pi lanes, with production locks for all three
+native targets. Release
+`release-headless-usr-2a98530672f62dce22fba093691b20906749c395` was built at
+that revision on the three native runners; repeat builds matched, the Linux
+archives loaded under Alpine musl, and the `usr` SDK and extension probes
+passed on macOS ARM64 and on both Linux musl targets. `usr` pins it with
+provenance `73c0cf02…` after an independent download matched `SHA256SUMS`,
+the archive digests and sizes, and the provenance identity. Rollback is a
+revert of the `usr` pin commit; the 1.8.0 release stays published.
 
 The build now patches Pi's codemode executor so scripts run only the models that `codemode.admittedModels` in the global agent settings admits; with no setting they run none (see the [README](../README.md#codemode-model-admission)). It is verified with `make repro verify` for `headless-usr` on macOS ARM64 only. The Linux targets qualify through the **release** run above, and the release candidate must include this change. Before `usr` adopts that release, it must list the classifier and image models its lanes need in the agent settings it manages, because every other script model call is refused.
 
