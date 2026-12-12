@@ -16,7 +16,7 @@ export const REFUSAL = "models.refusal(name, type, ref, listHint)";
 const HEADER = /function createModelGlobals\(models,\s?toolCallId,\s?sessionId,\s?calls,\s?publish,\s?addUsage,\s?addGeneratedImages\)\s?\{/g;
 /** Text that marks a codemode executor copy. A file with any of them must be a recognized copy. */
 const MARKERS = ["createModelGlobals", "runModelCall", '"models.classify"', '"models.generateImages"', "owned-codemode-admission"];
-/** Exact occurrence counts in an unpatched Pi 1.8 executor. */
+/** Exact occurrence counts in an unpatched Pi 1.10 executor. */
 const SHAPE = [
   ["createModelGlobals", 2],
   ["createModelGlobals(ctx.modelRegistry,", 1],

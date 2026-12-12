@@ -196,6 +196,9 @@ function validateConfig(config: Record<string, unknown>): void {
 	if (config.asyncWidgetLayout !== undefined && config.asyncWidgetLayout !== "adaptive" && config.asyncWidgetLayout !== "rows") {
 		throw new Error('config.asyncWidgetLayout must be "adaptive" or "rows"');
 	}
+	if (config.fastServiceTier !== undefined && config.fastServiceTier !== "priority" && config.fastServiceTier !== "ultrafast") {
+		throw new Error('config.fastServiceTier must be "priority" or "ultrafast"');
+	}
 	if (config.programStatus !== undefined && typeof config.programStatus !== "boolean") {
 		throw new Error("config.programStatus must be a boolean");
 	}
@@ -227,6 +230,12 @@ function validateConfig(config: Record<string, unknown>): void {
 	validateMainWindowRendererConfig(config.mainWindowRenderer);
 	validateOrcaProgressTabsConfig(config.orcaProgressTabs);
 	validateRunnerLaunchersConfig(config.runnerLaunchers);
+}
+
+// An invalid value counts as unset; above Node's timer ceiling a timer fires almost at once.
+export function resolveConfigDefaultTimeoutMs(raw: unknown): number | undefined {
+	if (typeof raw !== "number" || !Number.isInteger(raw) || raw <= 0 || raw > 2_147_483_647) return undefined;
+	return raw;
 }
 
 export function getConfigPath(): string {
