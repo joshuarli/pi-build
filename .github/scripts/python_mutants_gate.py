@@ -29,7 +29,7 @@ SHARED = {
     "bootstrap.lock.json", "sources.lock.json", ".github/workflows/ci.yml",
     ".github/workflows/lint.yml", ".github/workflows/prepare-locks.yml", ".github/workflows/release.yml",
     ".github/workflows/python-mutation.yml", ".github/scripts/python_mutants_gate.py",
-    ".github/scripts/python_mutation_receipts.json", ".github/tools.lock.json",
+    ".github/scripts/python_mutation_receipts.json", ".github/tools.lock.json", "tests/python_mutants_gate_test.py",
 }
 CLIS = {
     PACKAGE_TEST: tuple((f'TOOLS / "{name}.py"', f'ROOT / "cli-proof/{name}.py"') for name in ("fetch", "pack")),
@@ -41,6 +41,7 @@ BUILD_TOOLS = {
     "tests/codemode-admission.test.mjs", "tests/pi-help.test.mjs",
 }
 CYCLE = "tools.archive.x_validate_members__mutmut_67"
+ACTIONS_LOCK = ".github/workflows/actions.lock"
 
 
 def select(changes: dict[str, str]) -> set[str]:
@@ -48,6 +49,8 @@ def select(changes: dict[str, str]) -> set[str]:
     for path, status in sorted(changes.items()):
         if status == "U":
             raise ValueError(f"unmerged path: {path}")
+        if path == ACTIONS_LOCK:
+            continue
         if path in SOURCES:
             if status in ("D", "T"):
                 raise ValueError(f"missing or replaced Python source: {path}")
