@@ -59,7 +59,7 @@ jobs:
           echo "default_branch=$default_branch" >> "$GITHUB_OUTPUT"
           echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -86,7 +86,7 @@ jobs:
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-26.04 }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-26.04-arm }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -105,7 +105,7 @@ jobs:
         run: make repro verify TARGET="${{ matrix.target }}" PROFILE="$PROFILE" PYTHON="$PYTHON"
       - name: Require committed inputs unchanged
         run: git diff --exit-code -- locks sources patches
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-${{ matrix.target }}
           path: |
@@ -130,11 +130,11 @@ jobs:
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-26.04 }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-26.04-arm }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: dist-${{ matrix.target }}
           path: dist/${{ needs.preflight.outputs.profile }}
@@ -184,7 +184,7 @@ jobs:
       PROFILE: ${{ needs.preflight.outputs.profile }}
       RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -220,7 +220,7 @@ jobs:
         run: |
           out=$(sh tools/toolchain.sh aarch64-unknown-linux-musl)
           printf 'PYTHON=%s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: dist-*
           path: .work/dl
