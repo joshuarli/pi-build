@@ -3,7 +3,7 @@ Next: 13
 
 # TODO
 
-PIB-1 through PIB-4 are implemented and verified. The reduced profile is published as an opt-in release and pinned by `usr`; the committed full pin remains the default. See [headless runtime verification](docs/verification/headless-usr.md) for measurements, checks, and remaining limits.
+PIB-1 through PIB-4 are implemented and verified. The reduced profile is published and pinned by `usr` as its default; `full` remains selectable. See [headless runtime verification](docs/verification/headless-usr.md) for measurements, checks, and remaining limits.
 
 PIB-7, PIB-9, PIB-10, PIB-11 and PIB-12 are closed as superseded. The Intercom transport, its packages and its companion archives are deleted from this repository, and `usr` coordination uses agent mail instead.
 
