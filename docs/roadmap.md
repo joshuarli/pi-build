@@ -4,6 +4,8 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
+**Owner decision, 2026-12-16: consumer-driven distribution.** Keep Pi delivery active for usr: upstream/security updates, launcher and SDK/extension compatibility, reproducible builds, and real consumer regressions. No independent Pi runtime or synthetic performance campaign without a demonstrated usr need. Preserve existing model admission, platform and release checks.
+
 Pi 1.10.0 is on `main`, with pi-subagents 0.90.0, for `usr`'s direct-API
 `pi-codex-api` launcher and Pi lanes, with production locks for all three
 native targets. Release
