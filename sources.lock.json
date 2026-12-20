@@ -134,10 +134,10 @@
     },
     {
       "name": "laputa-buildlib",
-      "version": "0.14.0",
-      "url": "https://pypi.17166969.xyz/current/wheels/laputa_buildlib-0.14.0-py3-none-any.whl",
-      "sha256": "92daf7a3dbd78264831e3c1f1e28b4c8fdbd17615351715838b2f84d0c6e3709",
-      "size": 67045,
+      "version": "0.16.0",
+      "url": "https://pypi.17166969.xyz/current/wheels/laputa_buildlib-0.16.0-py3-none-any.whl",
+      "sha256": "886c92d6f8a67fab47fba0277dcfff7d33040bda05176ccaad74b4630a3926f0",
+      "size": 178627,
       "role": "library",
       "license": "Apache-2.0",
       "purpose": "Readers and validators for the build repository contract files, shared by the build repositories"
