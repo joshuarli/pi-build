@@ -58,19 +58,19 @@ Both profiles pass `make repro verify` on these native environments:
 | Linux ARM64 | Native ARM64 Docker VM with Ubuntu builder | Pass | Pass | Pass |
 | Linux x86-64 | Threadripper with Ubuntu builder | Pass | Pass | Pass |
 
-Builders use Node 26.13.0, npm 12.2.2, Python 3.15.1, and jaq 3.1.2. Linux musl checks use the pinned musl Node and Alpine image from the release workflow. No architecture emulation is used.
+Builders used Node 26.13.0, npm 12.2.2, jaq 3.1.2, and the legacy Python controller when these numbers were measured; the controller now runs on XSH. Linux musl checks use the pinned musl Node and Alpine image from the release workflow. No architecture emulation is used.
 
 The runtime fixtures check CLI version output, all three extensions binding, offline Muse model registration, all four OpenCode Go streaming protocols, and SDK RPC with a detached child returning the expected completion. npm and npx traps remain unused.
 
 Reduced-profile checks reject Bedrock through the real lazy SDK streaming API and the bundled implementation. A macOS check with Node source maps enabled confirms that the generated JavaScript stack retains file and line locations without map files. Deliberately changing the compiled Ember output limit makes the extension verifier fail, and restoring the module makes it pass.
 
-The three reduced-profile manifests and archives merge through `tools/release.py`. All generated checksums pass, and the builder-tool digests agree across targets.
+The three reduced-profile manifests and archives merge through `tools/release.xsh`. All generated checksums pass, and the builder-tool digests agree across targets.
 
-`pi-build` tests, ruff, and ty pass. The `usr` checks cover release installation, both broker migrations, custom broker preservation, malformed receipts, pin selection, Muse entry-point resolution, and the Pi, Claude, and OpenCode bridge workers. A real-archive scratch installation passes `full → headless-usr → full`, including cached reselection, launcher execution, broker configuration, and bridge attachment with default-pin loading disabled.
+`pi-build` tests and `xsht check` pass. The `usr` checks cover release installation, both broker migrations, custom broker preservation, malformed receipts, pin selection, Muse entry-point resolution, and the Pi, Claude, and OpenCode bridge workers. A real-archive scratch installation passes `full → headless-usr → full`, including cached reselection, launcher execution, broker configuration, and bridge attachment with default-pin loading disabled.
 
 The existing `usr` offline suite passes all 13 cases on rerun. One earlier run failed during Muse fixture cleanup after a successful session start; the isolated case also passed. The compiled Muse host accepts a scoped session start before a turn without creating trust or authentication files. This is local host bootstrap proof, not account entitlement or a live model completion.
 
-The broader `usr` typing check remains red on pre-existing diagnostics. Comparing the same files against their baseline shows no new diagnostics. New profile tests and the changed launcher/configuration module have no typing errors. The existing ty configuration also names a renamed rule.
+The broader `usr` typing check remains red on pre-existing diagnostics. Comparing the same files against their baseline shows no new diagnostics. New profile tests and the changed launcher/configuration module have no typing errors.
 
 ## Reevaluation
 

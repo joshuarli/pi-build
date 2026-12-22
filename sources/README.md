@@ -1,6 +1,6 @@
 # Source snapshots
 
-`sources/` holds the upstream source snapshots that `tools/build.sh` packs into the Pi runtime archives, and the initial full-profile archives in `runtime/`. [README.md](../README.md) covers building and releasing. `usr` installs the releases that pi-build publishes, not the files here.
+`sources/` holds the upstream source snapshots that `tools/build.xsh` packs into the Pi runtime archives, and the initial full-profile archives in `runtime/`. [README.md](../README.md) covers building and releasing. `usr` installs the releases that pi-build publishes, not the files here.
 
 ## Provenance
 
@@ -12,7 +12,7 @@
 | `pi-muse-subscription` | MIT | Muse SDK subscription provider |
 | `pi-devin-local` | MIT | Devin SWE-2 provider (see the README's Devin section) |
 
-`python3 -I tools/vendor.py check` verifies the blob hashes offline. `plan` and `update` inspect and refresh the snapshots only when you run them explicitly, through the `/pi-update` skill, and never install packages.
+`sh bootstrap/buildlib-tasks tools/vendor.xsh check` verifies the blob hashes offline. `plan` and `update` inspect and refresh the snapshots only when you run them explicitly, through the `/pi-update` skill, and never install packages.
 
 The Pi CLI and SDK are not imported as source. They are exact-version npm packages pinned under `locks/`. Their repository, tag and SHA are in `upstreams.json` under `tracked_only`. Review each license before redistributing a derived combined application.
 
