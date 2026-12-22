@@ -295,41 +295,37 @@ proc wait_child(child: ProcessHandle, timeout_ms: Int?) -> Result[Status, Error]
   Err(error.failure("command wait ended unexpectedly"))
 }
 
-proc capture_plan(words: List[Str], cwd: Path, env_map: Map[Bytes]?, out: Path, err: Path) -> Command {
-  if let environment = env_map {
-    process.command_argv(
-      words[0], words, cwd:, env: environment, env_clear: true,
-      stdout: out, stderr: err, new_session: true,
-    )
-  } else {
-    process.command_argv(words[0], words, cwd:, stdout: out, stderr: err, new_session: true)
+proc child_environment(env_map: Map[Bytes]?) -> Result[Map[Bytes], Error] {
+  var environment = if let supplied = env_map { supplied } else { current_environment()? }
+  if "XSH_MODULE_PATH" in environment {
+    environment = environment.remove("XSH_MODULE_PATH")
   }
+  Ok(environment)
 }
 
-proc stdout_plan(words: List[Str], cwd: Path, env_map: Map[Bytes]?, out: Path) -> Command {
-  if let environment = env_map {
-    process.command_argv(
-      words[0], words, cwd:, env: environment, env_clear: true,
-      stdout: out, new_session: true,
-    )
-  } else {
-    process.command_argv(words[0], words, cwd:, stdout: out, new_session: true)
-  }
+proc capture_plan(words: List[Str], cwd: Path, env_map: Map[Bytes], out: Path, err: Path) -> Command {
+  process.command_argv(
+    words[0], words, cwd:, env: env_map, env_clear: true,
+    stdout: out, stderr: err, new_session: true,
+  )
 }
 
-proc inherit_plan(words: List[Str], cwd: Path, env_map: Map[Bytes]?, input: Path?) -> Command {
+proc stdout_plan(words: List[Str], cwd: Path, env_map: Map[Bytes], out: Path) -> Command {
+  process.command_argv(
+    words[0], words, cwd:, env: env_map, env_clear: true,
+    stdout: out, new_session: true,
+  )
+}
+
+proc inherit_plan(words: List[Str], cwd: Path, env_map: Map[Bytes], input: Path?) -> Command {
   if let source = input {
-    if let environment = env_map {
-      process.command_argv(
-        words[0], words, cwd:, env: environment, env_clear: true, stdin: source, new_session: true,
-      )
-    } else {
-      process.command_argv(words[0], words, cwd:, stdin: source, new_session: true)
-    }
-  } else if let environment = env_map {
-    process.command_argv(words[0], words, cwd:, env: environment, env_clear: true, new_session: true)
+    process.command_argv(
+      words[0], words, cwd:, env: env_map, env_clear: true, stdin: source, new_session: true,
+    )
   } else {
-    process.command_argv(words[0], words, cwd:, new_session: true)
+    process.command_argv(
+      words[0], words, cwd:, env: env_map, env_clear: true, new_session: true,
+    )
   }
 }
 
@@ -341,11 +337,12 @@ export proc run_capture(
   timeout_ms: Int? = null,
 ) -> Result[RunStatus, Error] {
   let words = command
+  let environment = child_environment(env_map)?
   let out_file = fs.tempfile()?
   let err_file = fs.tempfile()?
   let out_path = out_file.root.host_path()? / out_file.path
   let err_path = err_file.root.host_path()? / err_file.path
-  let plan = capture_plan(words, cwd ?? Path("."), env_map, out_path, err_path)
+  let plan = capture_plan(words, cwd ?? Path("."), environment, out_path, err_path)
   let child = spawn plan ?
   let status = wait_child(child, timeout_ms)?
   let code = status_code(status)?
@@ -364,9 +361,10 @@ export proc run_stdout(
   timeout_ms: Int? = null,
 ) -> Result[RunStatus, Error] {
   let words = command
+  let environment = child_environment(env_map)?
   let out_file = fs.tempfile()?
   let out_path = out_file.root.host_path()? / out_file.path
-  let plan = stdout_plan(words, cwd ?? Path("."), env_map, out_path)
+  let plan = stdout_plan(words, cwd ?? Path("."), environment, out_path)
   let child = spawn plan ?
   let status = wait_child(child, timeout_ms)?
   let code = status_code(status)?
@@ -382,7 +380,8 @@ export proc run_inherited(
   timeout_ms: Int? = null,
 ) -> Result[Int, Error] {
   let words = command
-  let plan = inherit_plan(words, cwd ?? Path("."), env_map, stdin)
+  let environment = child_environment(env_map)?
+  let plan = inherit_plan(words, cwd ?? Path("."), environment, stdin)
   let child = spawn plan ?
   let status = wait_child(child, timeout_ms)?
   status_code(status)
