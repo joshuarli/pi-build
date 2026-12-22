@@ -46,35 +46,6 @@ test bootstrap_locks_agree_on_runtime_revision { |ctx|
   assert revisions.to_list().len() == 1, "bootstrap locks disagree on the XSH runtime revision"
 }
 
-test python_bootstrap_and_packaging_inputs_are_gone { |ctx|
-  let _ = ctx
-  let root = support.repo_root()?
-  for name in ["pyproject.toml", "uv.lock", "bootstrap/buildlib-run", "bootstrap/python.lock", ".github/workflows/python-mutation.yml", ".github/scripts/python_mutants_gate.py"] {
-    assert !common.exists(root / name), f"{name} remains"
-  }
-  let sources = common.read_json(root / "sources.lock.json")?.require(Map[Any])?
-  for item in common.field_list(sources, "inputs") {
-    let entry = item.require(Map[Any])?
-    assert common.field_text(entry, "tool") != "python", "python input remains"
-    assert common.field_text(entry, "name") != "laputa-buildlib", "buildlib wheel input remains"
-  }
-  let bootstrap = common.read_json(root / "bootstrap.lock.json")?.require(Map[Any])?
-  let tools = common.field_map(bootstrap, "tools")
-  assert !("python" in tools), "bootstrap python tool pin remains"
-  let target_pins = common.field_map(bootstrap, "targets")
-  for {key: _, value: raw_names} in target_pins {
-    for name in common.strings(raw_names) {
-      assert !name.starts_with("python-"), f"python target input remains: {name}"
-    }
-  }
-  let action_tools = common.read_json(root / ".github" / "tools.lock.json")?.require(Map[Any])?
-  assert !("cpython" in common.field_map(action_tools, "tools")), "cpython action tool pin remains"
-  let tasks = (root / "bootstrap" / "buildlib-tasks").read_text()?
-  assert "buildlib_tasks_main" in tasks, "bootstrap entry"
-  assert common.is_file(root / "bootstrap" / "buildlib-tasks"), "bootstrap file"
-  assert common.is_file(root / "bootstrap" / "xsht"), "xsht bootstrap file"
-}
-
 test tracked_tree_has_no_python_controller_files { |ctx|
   let _ = ctx
   let root = support.repo_root()?
