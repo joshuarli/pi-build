@@ -90,19 +90,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Install musl loader for pinned Python
-        if: runner.os == 'Linux'
-        run: |
-          loader=ld-musl-$(uname -m).so.1
-          docker run --rm -v "$RUNNER_TEMP:/out" alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 cp "/lib/$loader" /out/
-          sudo install -m 755 "$RUNNER_TEMP/$loader" "/lib/$loader"
       - name: Install pinned toolchain
         run: |
-          out=$(sh tools/toolchain.sh "${{ matrix.target }}")
-          printf '%s\n' "$out" | sed -n 1p >> "$GITHUB_PATH"
-          printf 'PYTHON=%s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >> "$GITHUB_ENV"
+          mkdir -p .work/tmp
+          out=$(sh bootstrap/buildlib-tasks tools/toolchain.xsh "${{ matrix.target }}")
+          printf '%s\n' "$out" >> "$GITHUB_PATH"
       - name: Build twice and verify
-        run: make repro verify TARGET="${{ matrix.target }}" PROFILE="$PROFILE" PYTHON="$PYTHON"
+        run: make repro verify TARGET="${{ matrix.target }}" PROFILE="$PROFILE"
       - name: Require committed inputs unchanged
         run: git diff --exit-code -- locks sources patches
       - uses: actions/upload-artifact@v7.0.2
@@ -138,27 +132,21 @@ jobs:
         with:
           name: dist-${{ matrix.target }}
           path: dist/${{ needs.preflight.outputs.profile }}
-      - name: Install musl loader for pinned Python
-        if: runner.os == 'Linux'
-        run: |
-          loader=ld-musl-$(uname -m).so.1
-          docker run --rm -v "$RUNNER_TEMP:/out" alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 cp "/lib/$loader" /out/
-          sudo install -m 755 "$RUNNER_TEMP/$loader" "/lib/$loader"
       - name: Install pinned toolchain
         run: |
-          out=$(sh tools/toolchain.sh "${{ matrix.target }}")
-          printf '%s\n' "$out" | sed -n 1p >> "$GITHUB_PATH"
-          printf 'PYTHON=%s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >> "$GITHUB_ENV"
+          mkdir -p .work/tmp
+          out=$(sh bootstrap/buildlib-tasks tools/toolchain.xsh "${{ matrix.target }}")
+          printf '%s\n' "$out" >> "$GITHUB_PATH"
       - name: Extract verified archive
         run: |
           artifact=$(ls dist/"$PROFILE"/pi-"$PROFILE"-*-${{ matrix.target }}.tar.xz)
           manifest=${artifact%.tar.xz}.manifest.json
-          "$PYTHON" -I tools/archive.py verify "$artifact" "$manifest" "${{ matrix.target }}" "$PROFILE" >/dev/null
+          sh bootstrap/buildlib-tasks tools/archive.xsh verify "$artifact" "$manifest" "${{ matrix.target }}" "$PROFILE" >/dev/null
           mkdir -p .work/musl/runtime
-          "$PYTHON" -I tools/archive.py unpack "$artifact" .work/musl/runtime
+          sh bootstrap/buildlib-tasks tools/archive.xsh unpack "$artifact" .work/musl/runtime
       - name: Install musl Node
         run: |
-          bin=$(sh tools/toolchain.sh "${{ matrix.target }}" musl)
+          bin=$(sh bootstrap/buildlib-tasks tools/toolchain.xsh "${{ matrix.target }}" musl)
           printf 'NODE_BIN=/w%s\n' "${bin#"$PWD"}" >> "$GITHUB_ENV"
       - name: Run CLI and SDK loader under musl
         run: |
@@ -210,25 +198,15 @@ jobs:
               exit 1
             fi
           fi
-      - name: Install musl loader for pinned Python
-        if: runner.os == 'Linux'
-        run: |
-          loader=ld-musl-$(uname -m).so.1
-          docker run --rm -v "$RUNNER_TEMP:/out" alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 cp "/lib/$loader" /out/
-          sudo install -m 755 "$RUNNER_TEMP/$loader" "/lib/$loader"
-      - name: Install pinned toolchain
-        run: |
-          out=$(sh tools/toolchain.sh aarch64-unknown-linux-musl)
-          printf 'PYTHON=%s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: dist-*
           path: .work/dl
       - name: Merge provenance and checksums
         run: |
-          mkdir -p .work/release
+          mkdir -p .work/release .work/tmp
           cp .work/dl/dist-*/pi-"$PROFILE"-*.tar.xz .work/dl/dist-*/pi-"$PROFILE"-*.manifest.json .work/release/
-          "$PYTHON" -I tools/release.py .work/release .work/dl/dist-*/provenance.json
+          sh bootstrap/buildlib-tasks tools/release.xsh .work/release .work/dl/dist-*/provenance.json
           (cd .work/release && sha256sum -c SHA256SUMS)
       - name: Create release tag at triggering SHA
         env:

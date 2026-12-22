@@ -31,19 +31,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install musl loader for pinned Python
-        if: runner.os == 'Linux'
-        run: |
-          loader=ld-musl-$(uname -m).so.1
-          docker run --rm -v "$RUNNER_TEMP:/out" alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 cp "/lib/$loader" /out/
-          sudo install -m 755 "$RUNNER_TEMP/$loader" "/lib/$loader"
       - name: Install pinned toolchain
         run: |
-          out=$(sh tools/toolchain.sh "${{ matrix.target }}")
-          printf '%s\n' "$out" | sed -n 1p >> "$GITHUB_PATH"
-          printf 'PYTHON=%s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >> "$GITHUB_ENV"
+          mkdir -p .work/tmp
+          out=$(sh bootstrap/buildlib-tasks tools/toolchain.xsh "${{ matrix.target }}")
+          printf '%s\n' "$out" >> "$GITHUB_PATH"
       - name: Prepare locks
-        run: make prepare TARGET="${{ matrix.target }}" PROFILE=full PYTHON="$PYTHON"
+        run: make prepare TARGET="${{ matrix.target }}" PROFILE=full
       - name: Require the shared TypeScript build lock unchanged
         run: git diff --exit-code -- locks/tsc-build
       - uses: actions/upload-artifact@v7.0.2
