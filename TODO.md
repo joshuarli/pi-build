@@ -21,7 +21,7 @@ Headless does not mean text-only. Preserve docs, examples, licenses, images, ext
 ### PIB-5 · P4 · Archives carry native prebuilds for other platforms
 
 - **Area:** Build
-- **Where:** `tools/archive.py`, `node_modules/@earendil-works/pi-tui/native/*/prebuilds`
+- **Where:** `tools/archive_lib.xsh`, `node_modules/@earendil-works/pi-tui/native/*/prebuilds`
 - **Problem:** Each archive includes `pi-tui` native prebuilds for other operating systems and architectures. The previously estimated saving is about 0.3 MB; it has not been remeasured for the reduced profile.
 - **Recommendation:** First prove that `pi-tui` selects the prebuild by an exact platform path. Then keep the matching prebuild only in `headless-usr`. Remeasure, rerun repeat-build and runtime checks on every target, and exercise both Linux targets under musl before accepting the removal.
 - **Fix with:** Remeasured archive sizes plus passing repeat-build, runtime and musl checks on all three targets with only the matching prebuild retained.

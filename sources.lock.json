@@ -23,17 +23,6 @@
       "purpose": "Package manager for locked installs and source package packing"
     },
     {
-      "name": "python-aarch64-apple-darwin",
-      "version": "3.15.1",
-      "url": "https://github.com/laputa-systems/python-build/releases/download/release-6f7c0d46e2eda7f66c705022f1950034045f74d0/cpython-3.15.1+20261112-aarch64-apple-darwin-install_only_stripped.tar.gz",
-      "sha256": "4275e9e864f44e4499f0f1e30437c74d78a2d4ab199ecb4bbf8535e456dd984a",
-      "role": "toolchain",
-      "tool": "python",
-      "target": "aarch64-apple-darwin",
-      "license": "Python-2.0",
-      "purpose": "Interpreter for the packaging, archive, and release tools"
-    },
-    {
       "name": "jaq-aarch64-apple-darwin",
       "version": "3.1.2",
       "url": "https://github.com/01mf02/jaq/releases/download/v3.1.2/jaq-aarch64-apple-darwin",
@@ -54,17 +43,6 @@
       "target": "x86_64-unknown-linux-musl",
       "license": "MIT",
       "purpose": "JavaScript runtime that runs the npm installs and the extracted-archive checks"
-    },
-    {
-      "name": "python-x86_64-unknown-linux-musl",
-      "version": "3.15.1",
-      "url": "https://github.com/laputa-systems/python-build/releases/download/release-6f7c0d46e2eda7f66c705022f1950034045f74d0/cpython-3.15.1+20261112-x86_64-unknown-linux-musl-install_only_stripped.tar.gz",
-      "sha256": "bfd5b50e8c502f74d8a4966f7c84a4afd253a14752da15439b70723c998ae862",
-      "role": "toolchain",
-      "tool": "python",
-      "target": "x86_64-unknown-linux-musl",
-      "license": "Python-2.0",
-      "purpose": "Interpreter for the packaging, archive, and release tools"
     },
     {
       "name": "jaq-x86_64-unknown-linux-musl",
@@ -100,17 +78,6 @@
       "purpose": "JavaScript runtime that runs the npm installs and the extracted-archive checks"
     },
     {
-      "name": "python-aarch64-unknown-linux-musl",
-      "version": "3.15.1",
-      "url": "https://github.com/laputa-systems/python-build/releases/download/release-6f7c0d46e2eda7f66c705022f1950034045f74d0/cpython-3.15.1+20261112-aarch64-unknown-linux-musl-install_only_stripped.tar.gz",
-      "sha256": "2831c5bbf96da6c5474619d96cab97942b3b807aeb3dae1f4733662da4b996ac",
-      "role": "toolchain",
-      "tool": "python",
-      "target": "aarch64-unknown-linux-musl",
-      "license": "Python-2.0",
-      "purpose": "Interpreter for the packaging, archive, and release tools"
-    },
-    {
       "name": "jaq-aarch64-unknown-linux-musl",
       "version": "3.1.2",
       "url": "https://github.com/01mf02/jaq/releases/download/v3.1.2/jaq-aarch64-unknown-linux-gnu",
@@ -131,16 +98,6 @@
       "target": "aarch64-unknown-linux-musl",
       "license": "MIT",
       "purpose": "Alpine musl Node that runs the CLI and SDK loader checks on the extracted archive"
-    },
-    {
-      "name": "laputa-buildlib",
-      "version": "0.16.1",
-      "url": "https://pypi.17166969.xyz/current/wheels/laputa_buildlib-0.16.1-py3-none-any.whl",
-      "sha256": "452bf33d3d7e9b9f653bad99358724db2394446dfad5f6b17b004f9be60fd71e",
-      "size": 178629,
-      "role": "library",
-      "license": "Apache-2.0",
-      "purpose": "Readers and validators for the build repository contract files, shared by the build repositories"
     }
   ]
 }
