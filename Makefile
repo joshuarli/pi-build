@@ -14,7 +14,7 @@ REPRO := .work/repro/$(TARGET)/$(STEM).tar.xz
 VERIFY_ROOT := .work/verify/$(TARGET)/$(PROFILE)
 SIZE_THRESHOLD ?= 5
 
-.PHONY: prepare build verify repro sizes size-diff test coverage lint clean
+.PHONY: prepare build verify repro sizes size-diff test coverage lint clean mutants-diff mutants-xsh
 
 prepare:
 	mkdir -p "$(TMPDIR)"
@@ -53,6 +53,15 @@ size-diff:
 test:
 	mkdir -p "$(TMPDIR)"
 	$(XSHT) test
+
+# XSH mutation check: disable one archive-validation refusal at a time and
+# require its native test to fail. With BASE set, only changed modules run.
+mutants-diff:
+	@test -n "$(BASE)" -a -n "$(SHARD)" || { printf '%s\n' 'set BASE and SHARD'; exit 2; }
+	@BASE="$(BASE)" $(XSH) tools/xsh_mutants.xsh
+
+mutants-xsh:
+	$(XSH) tools/xsh_mutants.xsh
 
 coverage:
 	mkdir -p "$(TMPDIR)/coverage"
