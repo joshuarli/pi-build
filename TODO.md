@@ -1,5 +1,5 @@
 Prefix: PIB
-Next: 13
+Next: 14
 
 # TODO
 
@@ -17,6 +17,16 @@ Headless does not mean text-only. Preserve docs, examples, licenses, images, ext
 - **Recommendation:** Define representative build, extraction and packaged startup journeys with correctness checks, capture resource use, and compare repeated baseline and candidate runs on a gated host. Start attribution with process-tree CPU sampling and peak memory measurement.
 - **Fix with:** bench-pyramid
 - **Effort:** L
+
+### PIB-13 · P3 · Terminal version output omits the maintainer footer
+
+- **Area:** Owned-tool CLI
+- **Where:** `overlays/pi-cli/help.mjs`; https://github.com/joshuarli/usr/blob/728d4a2b/dotfiles/base/.agents/standards/design-cli.md#owned-tools
+- **Problem:** `pi --version` prints its version without the maintainer footer that the owned-tool contract asks for on a terminal.
+- **Recommendation:** On a terminal, end the version output with the maintainer footer once. Keep the redirected output as it is, because scripts read it. Test both on a PTY and redirected.
+- **Acceptance:** A PTY test and a redirected test cover the version output, and the next release prints it.
+- **Fix with:** none
+- **Effort:** S
 
 ### PIB-5 · P4 · Archives carry native prebuilds for other platforms
 
