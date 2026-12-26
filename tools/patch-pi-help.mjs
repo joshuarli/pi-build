@@ -12,9 +12,12 @@ const chunkPath = join(bundle, chunk[1]);
 const source = await readFile(chunkPath, 'utf8');
 const marker = ',main};';
 if (source.split(marker).length !== 2) throw new Error('unrecognized pi runtime exports');
-await writeFile(chunkPath, source.replace(marker, ',printHelp,main};'));
+const version = 'parsed.version&&(console.log(VERSION),process.exit(0))';
+if (source.split(version).length !== 2) throw new Error('unrecognized pi runtime version branch');
 const original = await readFile(entry, 'utf8');
 const start = 'enableCompileCache();\ncreateRequire(import.meta.url)("./cli-runtime.js");';
-if (!original.includes(start)) throw new Error('unrecognized pi CLI entry');
+if (original.split(start).length !== 2) throw new Error('unrecognized pi CLI entry');
+await writeFile(chunkPath, 'import { printVersion as ownedPrintVersion } from "../owned-help.mjs";\n' +
+  source.replace(marker, ',printHelp,main};').replace(version, 'parsed.version&&(ownedPrintVersion(VERSION),process.exit(0))'));
 await copyFile(join(root, 'overlays/pi-cli/help.mjs'), join(bundle, 'owned-help.mjs'));
 await writeFile(entry, original.replace(start, `enableCompileCache();\nconst { help } = await import("./owned-help.mjs");\nconst { printHelp, parseArgs } = await import("${chunk[1]}");\nif (!help(process.argv.slice(2), printHelp, parseArgs)) createRequire(import.meta.url)("./cli-runtime.js");`));
