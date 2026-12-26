@@ -91,11 +91,32 @@ Procedure: https://github.com/joshuarli/usr/blob/main/dotfiles/base/.agents/inst
     } else assert.equal(result, 0, `${example}: ${errors.join(' ')}`);
   }
   assert.deepEqual(parsers.parseArgs(['-p', 'Explain this project']).messages, ['Explain this project']);
-  const version = run(['--version']);
-  assert.equal(version.status, 0, version.stderr);
-  assert.equal(version.stdout.trim(), JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version);
-  assert.equal(run(['-v']).stdout, version.stdout);
-  assert(!version.stdout.includes(footer));
+  const version = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version;
+  for (const flag of ['--version', '-v']) {
+    const redirected = run([flag]);
+    assert.equal(redirected.status, 0, redirected.stderr);
+    assert.equal(redirected.stderr, '');
+    assert.equal(redirected.stdout, version + '\n');
+    if (process.argv[3] === '--pty') {
+      // The native host's script(1) attaches a real kernel PTY, not a mocked isTTY.
+      // Alpine's separate musl loader verification still runs the redirected checks.
+      const ptyEnv = { ...env, PI_TEST_NODE: process.execPath, PI_TEST_CLI: cli, PI_TEST_FLAG: flag, TERM: 'dumb' };
+      const pty = (command, extraEnv = {}) => spawnSync('script',
+        process.platform === 'darwin' ? ['-q', '/dev/null', '/bin/sh', '-c', command] : ['-q', '-e', '-c', command, '/dev/null'],
+        { encoding: 'utf8', env: { ...ptyEnv, ...extraEnv }, cwd: tmp, input: '', timeout: 15000 });
+      const invoke = 'exec "$PI_TEST_NODE" "$PI_TEST_CLI" "$PI_TEST_FLAG"';
+      const terminal = pty(invoke);
+      assert.equal(terminal.status, 0, terminal.error ?? terminal.stderr);
+      assert.equal(terminal.stderr, '');
+      assert.equal(terminal.stdout.replaceAll('\r\n', '\n'), version + '\n\n' + expectedFooter + '\n');
+      const out = join(tmp, 'redirected-version');
+      const terminalInput = pty(invoke + ' > "$PI_TEST_OUT"', { PI_TEST_OUT: out });
+      assert.equal(terminalInput.status, 0, terminalInput.error ?? terminalInput.stderr);
+      assert.equal(terminalInput.stdout, '');
+      assert.equal(terminalInput.stderr, '');
+      assert.equal(readFileSync(out, 'utf8'), redirected.stdout);
+    }
+  }
   console.log(`pi help: ${commands.length} command references and examples passed`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });

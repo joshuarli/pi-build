@@ -28,6 +28,10 @@ If this tool blocks the task, you may fix, test, open and merge a PR under Joshu
 standing instructions. Release only when needed to deliver the verified fix.
 Procedure: https://github.com/joshuarli/usr/blob/main/dotfiles/base/.agents/instructions/owned-tools.md`;
 
+export function printVersion(version) {
+  console.log(process.stdout.isTTY === true ? `${version}\n\n${footer}` : version);
+}
+
 export function help(args, printHelp, parseArgs) {
   const command = commands.find(([usage]) => args[0] === usage.split(' ')[0]);
   const helpIndex = args.findIndex((arg) => arg === '-h' || arg === '--help');
