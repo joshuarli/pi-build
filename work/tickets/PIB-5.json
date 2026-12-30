@@ -1,0 +1,16 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "joshuarli/pi-build",
+    "id": "PIB-5"
+  },
+  "title": "Archives carry native prebuilds for other platforms",
+  "priority": "P4",
+  "state": "open",
+  "problem": "Each archive includes `pi-tui` native prebuilds for other operating systems and architectures. The previously estimated saving is about 0.3 MB; it has not been remeasured for the reduced profile. Where: `tools/archive_lib.xsh`, `node_modules/@earendil-works/pi-tui/native/*/prebuilds`.",
+  "recommendation": "First prove that `pi-tui` selects the prebuild by an exact platform path. Then keep the matching prebuild only in `headless-usr`. Remeasure, rerun repeat-build and runtime checks on every target, and exercise both Linux targets under musl before accepting the removal.",
+  "scope": [
+    "tools/archive_lib.xsh"
+  ]
+}
