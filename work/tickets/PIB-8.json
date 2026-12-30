@@ -1,0 +1,17 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "joshuarli/pi-build",
+    "id": "PIB-8"
+  },
+  "title": "Measure build and runtime wait times",
+  "priority": "P3",
+  "state": "open",
+  "problem": "Unproven: build duration, extraction time, startup latency and runtime memory have no representative performance workload or regression comparison. A user-visible slowdown can ship while correctness checks pass. Where: Makefile build and verify targets; docs/verification/headless-usr.md.",
+  "recommendation": "Define representative build, extraction and packaged startup journeys with correctness checks, capture resource use, and compare repeated baseline and candidate runs on a gated host. Start attribution with process-tree CPU sampling and peak memory measurement.",
+  "scope": [
+    "Makefile",
+    "docs/verification/headless-usr.md"
+  ]
+}

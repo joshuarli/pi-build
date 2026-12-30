@@ -1,0 +1,16 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "joshuarli/pi-build",
+    "id": "PIB-6"
+  },
+  "title": "Headless runtime warns about a missing pi-subagents CHANGELOG on startup",
+  "priority": "P4",
+  "state": "open",
+  "problem": "Interactive Pi from release-headless-usr-f6fc723 prints `Failed to show the pi-subagents upgrade notice: ENOENT ... node_modules/pi-subagents/CHANGELOG.md` over the TUI on startup (observed on macOS arm64 2026-11-14); the archive omits the file the notice reads, and the error text corrupts the footer that UI automation reads. Where: `tools/headless.mjs`, `node_modules/pi-subagents` upgrade notice.",
+  "recommendation": "Either ship pi-subagents' CHANGELOG.md in headless-usr or patch the notice to skip a missing changelog; add a verify.mjs check that the extracted runtime starts without that error.",
+  "scope": [
+    "tools/headless.mjs"
+  ]
+}
